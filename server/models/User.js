@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema(
@@ -18,6 +17,10 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    tokenVersion: { type: Number, default: 0 },
+    resetHash: { type: String, select: false },
+    resetUntil: { type: Date, select: false },
+    resendLock: { type: Date, select: false },
     passwordHash: {
       type: String,
       required: true,
@@ -59,7 +62,12 @@ const userSchema = new mongoose.Schema(
     //   default: 0,
     // },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
+userSchema.index(
+  { verificationTokenHash: 1 },
+  { partialFilterExpression: { verificationTokenHash: { $type: "string" } } },
+);
+userSchema.index({ resetHash: 1 }, { sparse: true });
 module.exports = mongoose.model("User", userSchema);

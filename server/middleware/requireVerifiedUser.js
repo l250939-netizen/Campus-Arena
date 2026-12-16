@@ -7,7 +7,7 @@ module.exports = function requireVerifiedUser(req, res, next) {
 
   if (!req.user.emailVerified) {
     return res.status(403).json({
-      message: "Please verify your university email before creating or joining sessions.",
+      message: "Please verify your email before using CampusArena features.",
     });
   }
 

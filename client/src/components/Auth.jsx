@@ -1,5 +1,4 @@
-
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { API_BASE_URL } from "../config";
 
 const API_URL = `${API_BASE_URL}/api/auth`;
@@ -18,61 +17,97 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [verificationToken, setVerificationToken] = useState("");
-  const verificationLinkHandled = useRef(false);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState("");
+  const [link] = useState(() => {
+    const { pathname, hash, search } = window.location;
+    const params = new URLSearchParams(hash.slice(1) || search);
+    return {
+      pathname,
+      token: params.get("token"),
+      verified: params.get("verified"),
+    };
+  });
+  const [resetToken, setResetToken] = useState(
+    link.pathname === "/reset-password" ? link.token : "",
+  );
+  const [confirmToken, setConfirmToken] = useState(
+    link.pathname === "/verify-email" ? link.token : "",
+  );
 
-  const completeVerification = useCallback(async (token) => {
+  const completeVerification = useCallback(
+    async (token) => {
+      setSubmitting(true);
+      setError("");
+      setMessage("");
+
+      try {
+        const response = await fetch(`${API_URL}/verify-email`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ token }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Could not verify this email.");
+        }
+
+        setVerificationToken("");
+        setConfirmToken("");
+        setMessage(
+          data.message || "Email verified successfully. You can now log in.",
+        );
+        onEmailVerified?.(data.user);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [onEmailVerified],
+  );
+
+  useEffect(() => {
+    if (
+      ["/verify-email", "/verify-email-result", "/reset-password"].includes(
+        link.pathname,
+      )
+    )
+      window.history.replaceState({}, document.title, "/");
+  }, [link]);
+
+  async function recover(event) {
+    event.preventDefault();
     setSubmitting(true);
     setError("");
     setMessage("");
-
     try {
-      const response = await fetch(`${API_URL}/verify-email`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+      const response = await fetch(
+        API_URL + (resetToken ? "/reset-password" : "/forgot-password"),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            resetToken
+              ? { token: resetToken, password: form.password }
+              : { email: form.email },
+          ),
         },
-        body: JSON.stringify({ token }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Could not verify this email.");
-      }
-
-      setVerificationToken("");
-      setMessage(data.message || "Email verified successfully. You can now log in.");
-      onEmailVerified?.(data.user);
+      );
+      const result = await response.json();
+      if (!response.ok) throw Error(result.message);
+      setResetToken("");
+      switchMode("login");
+      setMessage(result.message);
     } catch (err) {
       setError(err.message);
     } finally {
       setSubmitting(false);
     }
-  }, [onEmailVerified]);
-
-  useEffect(() => {
-    if (verificationLinkHandled.current || window.location.pathname !== "/verify-email") {
-      return;
-    }
-
-    verificationLinkHandled.current = true;
-    const token = new URLSearchParams(window.location.search).get("token");
-    window.history.replaceState({}, document.title, "/");
-
-    if (!token) {
-      const timer = window.setTimeout(() => {
-        setError("This verification link is missing its token. Request another email.");
-      }, 0);
-
-      return () => window.clearTimeout(timer);
-    }
-
-    const timer = window.setTimeout(() => {
-      completeVerification(token);
-    }, 0);
-
-    return () => window.clearTimeout(timer);
-  }, [completeVerification]);
+  }
 
   function updateForm(event) {
     const { name, value } = event.target;
@@ -85,6 +120,9 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
 
   function switchMode(nextMode) {
     setMode(nextMode);
+    setResetToken("");
+    setPendingVerificationEmail("");
+    setVerificationToken("");
     setMessage("");
     setError("");
     setForm({
@@ -96,7 +134,8 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
   }
 
   async function handleResendVerification() {
-    if (!user || !user.email) {
+    const email = pendingVerificationEmail || user?.email || form.email.trim();
+    if (!email) {
       return;
     }
 
@@ -110,7 +149,7 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email: user.email }),
+        body: JSON.stringify({ email }),
       });
 
       const data = await response.json();
@@ -164,12 +203,18 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
       const data = await response.json();
 
       if (!response.ok) {
+        if (response.status === 403 && data.requiresEmailVerification) {
+          setPendingVerificationEmail(data.email || form.email.trim());
+        }
         throw new Error(data.message || "Something went wrong.");
       }
 
       if (mode === "register") {
-        setMessage(data.message || "Account created. Please verify your email.");
+        setMessage(
+          data.message || "Account created. Please verify your email.",
+        );
         setVerificationToken(data.verificationToken || "");
+        setPendingVerificationEmail(form.email.trim());
 
         setMode("login");
         setForm({
@@ -240,14 +285,20 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
 
         {message && <p className="success-message">{message}</p>}
         {error && <p className="error-message">{error}</p>}
+        {pendingVerificationEmail && (
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={handleResendVerification}
+            disabled={submitting}
+          >
+            {submitting ? "Sending..." : "Resend verification email"}
+          </button>
+        )}
         {renderLocalVerification()}
 
-        <button
-          type="button"
-          className="auth-submit"
-          onClick={onLogout}
-        >
-          Log out
+        <button type="button" className="auth-submit" onClick={onLogout}>
+          Log out on all devices
         </button>
       </section>
     );
@@ -258,9 +309,11 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
       <p className="auth-eyebrow">JOIN THE ARENA</p>
 
       <h2>
-        {mode === "register"
-          ? "Create your CampusArena account"
-          : "Welcome back"}
+        {resetToken
+          ? "Choose a new password"
+          : mode === "register"
+            ? "Create your CampusArena account"
+            : "Welcome back"}
       </h2>
 
       <div className="auth-tabs">
@@ -281,90 +334,140 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
         </button>
       </div>
 
-      <form className="auth-form" onSubmit={handleSubmit}>
-        {mode === "register" && (
+      {confirmToken && (
+        <button
+          className="auth-submit"
+          disabled={submitting}
+          onClick={() => completeVerification(confirmToken)}
+        >
+          Confirm my email
+        </button>
+      )}
+      {link.pathname === "/verify-email" && !link.token && (
+        <p role="alert">Missing verification token. Request a new email.</p>
+      )}
+      {link.pathname === "/verify-email-result" && (
+        <p>
+          {link.verified === "1"
+            ? "Email verified."
+            : "Request a new verification link."}
+        </p>
+      )}
+      {resetToken ? (
+        <form className="auth-form" onSubmit={recover}>
           <label>
-            Full name
+            New password
             <input
-              type="text"
-              name="fullName"
-              value={form.fullName}
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={form.password}
+              name="password"
               onChange={updateForm}
-              placeholder="Your full name"
-              minLength={2}
-              maxLength={100}
-              autoComplete="name"
+            />
+          </label>
+          <button className="auth-submit" disabled={submitting}>
+            Reset password
+          </button>
+        </form>
+      ) : (
+        <form className="auth-form" onSubmit={handleSubmit}>
+          {mode === "register" && (
+            <label>
+              Full name
+              <input
+                type="text"
+                name="fullName"
+                value={form.fullName}
+                onChange={updateForm}
+                placeholder="Your full name"
+                minLength={2}
+                maxLength={100}
+                autoComplete="name"
+                required
+              />
+            </label>
+          )}
+
+          <label>
+            Email
+            <input
+              type="email"
+              name="email"
+              value={form.email}
+              onChange={updateForm}
+              placeholder="you@example.com"
+              autoComplete="email"
               required
             />
           </label>
-        )}
 
-        <label>
-          University email
-          <input
-            type="email"
-            name="email"
-            value={form.email}
-            onChange={updateForm}
-            placeholder="your-id@isb.nu.edu.pk"
-            autoComplete="email"
-            required
-          />
-        </label>
+          {mode === "register" && (
+            <label>
+              Gender
+              <select name="gender" value={form.gender} onChange={updateForm}>
+                <option value="Prefer not to say">Prefer not to say</option>
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+              </select>
+            </label>
+          )}
 
-        {mode === "register" && (
           <label>
-            Gender
-            <select
-              name="gender"
-              value={form.gender}
+            Password
+            <input
+              type="password"
+              name="password"
+              value={form.password}
               onChange={updateForm}
-            >
-              <option value="Prefer not to say">Prefer not to say</option>
-              <option value="Female">Female</option>
-              <option value="Male">Male</option>
-            </select>
+              placeholder="At least 8 characters"
+              minLength={mode === "register" ? 8 : undefined}
+              maxLength={128}
+              autoComplete={
+                mode === "register" ? "new-password" : "current-password"
+              }
+              required
+            />
           </label>
-        )}
 
-        <label>
-          Password
-          <input
-            type="password"
-            name="password"
-            value={form.password}
-            onChange={updateForm}
-            placeholder="At least 8 characters"
-            minLength={mode === "register" ? 8 : undefined}
-            maxLength={128}
-            autoComplete={
-              mode === "register"
-                ? "new-password"
-                : "current-password"
-            }
-            required
-          />
-        </label>
-
+          <button className="auth-submit" type="submit" disabled={submitting}>
+            {submitting
+              ? "Please wait..."
+              : mode === "register"
+                ? "Create account →"
+                : "Log in →"}
+          </button>
+        </form>
+      )}
+      {!resetToken && mode === "login" && (
         <button
-          className="auth-submit"
-          type="submit"
-          disabled={submitting}
+          className="secondary-action"
+          type="button"
+          disabled={submitting || !form.email.trim()}
+          onClick={recover}
         >
-          {submitting
-            ? "Please wait..."
-            : mode === "register"
-              ? "Create account →"
-              : "Log in →"}
+          Email me a password reset link
         </button>
-      </form>
+      )}
 
       {message && <p className="success-message">{message}</p>}
       {error && <p className="error-message">{error}</p>}
+      {pendingVerificationEmail && (
+        <button
+          type="button"
+          className="secondary-action"
+          onClick={handleResendVerification}
+          disabled={submitting}
+        >
+          {submitting ? "Sending..." : "Resend verification email"}
+        </button>
+      )}
       {renderLocalVerification()}
 
       <p className="auth-footnote">
-        Currently available for FAST Islamabad students. Email verification is required before creating or joining campus sessions.
+        All email providers are welcome. Verification confirms email ownership
+        only. Campus affiliation and gender are self-reported.
       </p>
     </section>
   );

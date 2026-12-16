@@ -18,7 +18,7 @@ async function authMiddleware(req, res, next) {
 
     const user = await User.findById(decoded.userId);
 
-    if (!user) {
+    if (!user || (decoded.version ?? 0) !== user.tokenVersion) {
       return res.status(401).json({
         message: "Account not found.",
       });
@@ -28,6 +28,7 @@ async function authMiddleware(req, res, next) {
 
     next();
   } catch (error) {
+    if (!(error instanceof jwt.JsonWebTokenError)) return next(error);
     return res.status(401).json({
       message: "Invalid or expired login. Please log in again.",
     });

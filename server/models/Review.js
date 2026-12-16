@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const reviewSchema = new mongoose.Schema(
@@ -35,13 +34,11 @@ const reviewSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 // A participant can review a session only once.
-reviewSchema.index(
-  { session: 1, reviewer: 1 },
-  { unique: true }
-);
+reviewSchema.index({ session: 1, reviewer: 1 }, { unique: true });
 
+reviewSchema.index({ session: 1, createdAt: -1, _id: -1 });
 module.exports = mongoose.model("Review", reviewSchema);

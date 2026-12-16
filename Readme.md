@@ -1,10 +1,12 @@
 # CampusArena
 
+See [Release instructions and audit fixes](RELEASE.md) for deployment, migration and the current access policy.
+
 **A University-Based Social Platform for Activities, Challenges, and Collaboration**
 
 CampusArena is a university-focused web application designed to help students connect through sports, games, study sessions, and other campus activities.
 
-Students can create activity sessions, discover sessions posted by other students, join activities, and build their reputation through reviews and merit points.
+Students can create activity sessions, discover sessions posted by other students, join activities, and review sessions after attendance is confirmed.
 
 The goal is to make university life more interactive by providing students with a dedicated platform to organize activities and connect with people who share similar interests.
 
@@ -16,12 +18,12 @@ CampusArena is being developed as a full-stack web application.
 
 The platform follows a session-based model:
 
-1. Students register using their university email.
+1. Anyone can register and verify an email address from any provider.
 2. Students can browse available sessions.
 3. Students can create their own sessions.
 4. Other students can join sessions.
-5. Once a session is completed, participants can review one another.
-6. Reviews contribute to user ratings and merit points.
+5. Once a session ends, the host records attendance.
+6. Confirmed attendees can review the session. Rewards are paused.
 
 The platform initially targets FAST Islamabad, with the possibility of supporting additional universities in the future.
 
@@ -29,7 +31,7 @@ The platform initially targets FAST Islamabad, with the possibility of supportin
 
 ### User Authentication
 - Student registration and login.
-- University email verification.
+- Email verification for all domains.
 - University selection during registration.
 - Initial university option: FAST Islamabad.
 - User-specific profiles.
@@ -84,7 +86,7 @@ Each session has a countdown mechanism.
 - Once the countdown ends, the session becomes eligible for participant reviews.
 - Reviews should not be accessible before the countdown finishes.
 
-For a production-ready implementation, session completion and attendance should also be validated on the backend.
+The API checks session end times and attendance before accepting a review.
 
 ### Reviews and Reputation
 
@@ -172,35 +174,15 @@ Do not assume an endpoint exists just because its route module exists.
 
 ## 6. Running the Project Locally
 
-### Backend
+Use Node 24. Set up server/.env from server/environment.example with development database, JWT and test SMTP settings. From the repository root run the following commands.
 
-Open a terminal in the project root:
-
-```bash
-cd server
-npm install
-npx nodemon server.js
-```
-
-The backend uses environment variables stored in a `.env` file.
-
-### Frontend
-
-Open another terminal:
-
-```bash
-cd client
-npm install
+~~~sh
+npm ci
+npm run install:all
 npm run dev
-```
+~~~
 
-Vite normally serves the frontend at:
-
-```text
-http://localhost:5173
-```
-
-The actual URL may differ depending on the Vite configuration and available ports.
+The Vite client runs on http://localhost:5173 and the API normally listens on port 5000. The root HTML file is a separate local demo.
 
 ## 7. Environment Variables and Security
 
@@ -215,7 +197,7 @@ Examples of environment variables may include:
 
 Never commit real credentials, API keys, passwords, or database connection strings to GitHub.
 
-The repository should contain `.env.example` with placeholder values when environment documentation is needed.
+The repository should contain `environment.example` with placeholder values when environment documentation is needed.
 
 ## 8. Current Development Status
 
@@ -240,7 +222,7 @@ Potential development priorities include:
 
 1. Verify the complete frontend and backend structure.
 2. Establish reliable communication between React and Express.
-3. Complete authentication and university email verification.
+3. Maintain authentication and email verification for all providers.
 4. Finalize user and profile models.
 5. Complete session creation, browsing, joining, and cancellation.
 6. Implement session countdown and completion validation.
@@ -307,7 +289,7 @@ If an error occurs, diagnose the actual error before recommending a rewrite.
 
 The following requirements should remain consistent throughout development:
 
-- Users should register using university email addresses.
+- External email addresses are supported. Email verification does not establish enrollment.
 - The initial university option is FAST Islamabad.
 - Session categories should follow the established activity list.
 - Audience selection should use buttons.

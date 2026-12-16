@@ -1,0 +1,3 @@
+VITE_API_URL=http://localhost:5000
+# Production defaults to same origin. Only set this for separate HTTPS hosting.
+# VITE_PUBLIC_API_ORIGIN=https://api.example.org

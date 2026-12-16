@@ -3,13 +3,17 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "install:all": "npm --prefix server install && npm --prefix client install",
+    "install:all": "npm --prefix server ci && npm --prefix client ci",
     "dev": "concurrently \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "build": "npm --prefix client run build",
     "start": "npm --prefix server run start",
-    "test": "npm --prefix server test"
+    "test": "npm --prefix server test",
+    "lint": "npm --prefix client run lint",
+    "e2e": "playwright test",
+    "check": "npm run lint && npm run build && npm test && npm run e2e"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "concurrently": "^9.2.0"
   }
 }

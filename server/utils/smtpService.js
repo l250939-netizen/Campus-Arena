@@ -24,6 +24,8 @@ function getTransporter() {
 
     transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
+      requireTLS: process.env.NODE_ENV === "production" && port !== 465,
+      connectionTimeout:10000, greetingTimeout:10000, socketTimeout:15000,
       port,
       secure: port === 465,
       auth: {

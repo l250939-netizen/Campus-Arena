@@ -3,22 +3,36 @@ const mongoose = require("mongoose");
 const authMiddleware = require("../middleware/authMiddleware");
 const requireVerifiedUser = require("../middleware/requireVerifiedUser");
 const Carpool = require("../models/Carpool");
-const User = require("../models/User");
 
 const router = express.Router();
+const { page } = require("../utils/page");
+const User = require("../models/User");
+router.use(authMiddleware, requireVerifiedUser);
+function expired(ride) {
+  return !ride.departureAt || ride.departureAt <= new Date();
+}
 
 function formatCarpoolPayload(payload) {
   const cleaned = {
+    area:
+      typeof payload.area === "string" ? payload.area.trim().slice(0, 60) : "",
     journeyType: payload.journeyType,
-    startingLocation: typeof payload.startingLocation === "string" ? payload.startingLocation.trim() : "",
-    destination: typeof payload.destination === "string" ? payload.destination.trim() : "",
+    startingLocation:
+      typeof payload.startingLocation === "string"
+        ? payload.startingLocation.trim()
+        : "",
+    destination:
+      typeof payload.destination === "string" ? payload.destination.trim() : "",
     stops: Array.isArray(payload.stops)
       ? payload.stops
           .map((stop) => (typeof stop === "string" ? stop.trim() : ""))
           .filter(Boolean)
       : [],
     journeyDate: payload.journeyDate,
-    departureTime: typeof payload.departureTime === "string" ? payload.departureTime.trim() : "",
+    departureTime:
+      typeof payload.departureTime === "string"
+        ? payload.departureTime.trim()
+        : "",
     transportType: payload.transportType,
     seatsAvailable: Number(payload.seatsAvailable || 0),
     fareType: payload.fareType,
@@ -54,89 +68,200 @@ function validateCarpoolPayload(payload) {
     errors.push("Departure time is required.");
   }
 
-  if (!safe.transportType || !["Bike", "Car", "Split InDrive"].includes(safe.transportType)) {
+  if (
+    !safe.transportType ||
+    !["Bike", "Car", "Split InDrive"].includes(safe.transportType)
+  ) {
     errors.push("Transport type is required.");
   }
 
-  if (!safe.fareType || !["Set Fare", "Decide in Person"].includes(safe.fareType)) {
+  if (
+    !safe.fareType ||
+    !["Set Fare", "Decide in Person"].includes(safe.fareType)
+  ) {
     errors.push("Please choose a fare option.");
   }
 
-  if (safe.fareType === "Set Fare" && safe.fareAmount <= 0) {
+  if (
+    safe.fareType === "Set Fare" &&
+    (!Number.isFinite(safe.fareAmount) || safe.fareAmount <= 0)
+  ) {
     errors.push("Enter a valid fare amount.");
   }
 
-  if (safe.transportType === "Car" && (safe.seatsAvailable < 1 || Number.isNaN(safe.seatsAvailable))) {
+  if (
+    safe.transportType === "Car" &&
+    (safe.seatsAvailable < 1 || !Number.isSafeInteger(safe.seatsAvailable))
+  ) {
     errors.push("Car pool offers must include at least 1 available seat.");
   }
 
-  if (!safe.passengerPreference || !["Girls Only", "Anyone"].includes(safe.passengerPreference)) {
+  if (
+    !safe.passengerPreference ||
+    !["Girls Only", "Anyone"].includes(safe.passengerPreference)
+  ) {
     errors.push("Passenger preference is required.");
   }
 
+  if (safe.transportType !== "Car")
+    safe.seatsAvailable = safe.transportType === "Bike" ? 1 : 3;
+  if (
+    safe.seatsAvailable > 8 ||
+    safe.stops.length > 12 ||
+    safe.fareAmount > 100000 ||
+    [safe.startingLocation, safe.destination, ...safe.stops].some(
+      (text) => text.length > 120,
+    ) ||
+    safe.notes.length > 500
+  )
+    errors.push("Check seat, fare and route limits.");
+  const day =
+    safe.journeyDate instanceof Date
+      ? safe.journeyDate.toISOString().slice(0, 10)
+      : safe.journeyDate;
+  safe.departureAt = new Date(day + "T" + safe.departureTime + ":00+05:00");
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(safe.departureTime) ||
+    !(safe.departureAt > new Date()) ||
+    new Date(day).toISOString().slice(0, 10) !== day
+  )
+    errors.push("Choose a valid future departure in Islamabad time.");
   return { safe, errors };
 }
 
 function getApprovedSeatCount(carpool) {
-  return (carpool.requests || []).filter((request) => request.status === "approved").length;
+  return (carpool.requests || []).filter(
+    (request) => request.status === "approved",
+  ).length;
+}
+
+function view(ride, user) {
+  const {
+    creator,
+    requests,
+    notes,
+    stops,
+    startingLocation,
+    destination,
+    _id,
+    journeyType,
+    journeyDate,
+    departureAt,
+    departureTime,
+    area,
+    transportType,
+    seatsAvailable,
+    fareType,
+    fareAmount,
+    passengerPreference,
+    status,
+  } = ride;
+  const details = {
+    _id,
+    journeyType,
+    journeyDate,
+    departureAt,
+    departureTime,
+    area,
+    transportType,
+    seatsAvailable,
+    fareType,
+    fareAmount,
+    passengerPreference,
+    status,
+  };
+  const owner = creator?._id.equals(user._id);
+  const request = requests.find((entry) => entry.user.equals(user._id));
+  const approved =
+    request?.status === "approved" && ride.status !== "Cancelled";
+  return {
+    ...details,
+    owner,
+    requestStatus: request?.status,
+    approvedSeatCount: getApprovedSeatCount(ride),
+    ...(owner || approved
+      ? { creator, startingLocation, destination, notes, stops }
+      : {}),
+  };
 }
 
 router.get("/", async (req, res) => {
-  try {
-    const { journeyType } = req.query;
-    const filter = { status: { $ne: "Cancelled" } };
-
-    if (journeyType) {
-      filter.journeyType = journeyType;
-    }
-
-    const carpools = await Carpool.find(filter)
-      .sort({ journeyDate: 1, departureTime: 1 })
-      .populate("creator", "fullName email gender")
-      .lean();
-
-    res.json(carpools);
-  } catch (error) {
-    res.status(500).json({ message: "Failed to load carpools." });
-  }
+  const filter = {
+    status: { $ne: "Cancelled" },
+    departureAt: { $gt: new Date() },
+  };
+  if (req.query.journeyType) filter.journeyType = String(req.query.journeyType);
+  if (req.user.gender !== "Female")
+    filter.$or = [{ passengerPreference: "Anyone" }, { creator: req.user._id }];
+  const rides = await page(
+    Carpool.find(filter)
+      .sort({ departureAt: 1, _id: 1 })
+      .populate("creator", "fullName")
+      .lean(),
+    req,
+  );
+  res.json(rides.map((ride) => view(ride, req.user)));
 });
 
-router.get("/my", authMiddleware, requireVerifiedUser, async (req, res) => {
-  try {
-    const carpools = await Carpool.find({ creator: req.user._id })
-      .sort({ createdAt: -1 })
-      .populate("creator", "fullName email")
-      .populate("requests.user", "fullName email gender")
-      .lean();
+router.get("/my", async (req, res) => {
+  res.json(
+    await page(
+      Carpool.find({ creator: req.user._id })
+        .sort({ createdAt: -1, _id: -1 })
+        .populate("creator", "fullName")
+        .populate("requests.user", "fullName")
+        .lean(),
+      req,
+    ),
+  );
+});
 
-    res.json(carpools);
-  } catch (error) {
-    res.status(500).json({ message: "Failed to load your carpools." });
-  }
+router.get("/bookings", async (req, res) => {
+  const rides = await page(
+    Carpool.find({ "requests.user": req.user._id })
+      .sort({ updatedAt: -1, _id: -1 })
+      .populate("creator", "fullName")
+      .lean(),
+    req,
+  );
+  res.json(rides.map((ride) => view(ride, req.user)));
 });
 
 router.get("/:id", async (req, res) => {
-  try {
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-      return res.status(400).json({ message: "Invalid carpool ID." });
-    }
-
-    const carpool = await Carpool.findById(req.params.id)
-      .populate("creator", "fullName email gender")
-      .populate("requests.user", "fullName email gender")
-      .lean();
-
-    if (!carpool) {
-      return res.status(404).json({ message: "Carpool not found." });
-    }
-
-    return res.json(carpool);
-  } catch (error) {
-    return res.status(500).json({ message: "Failed to load carpool details." });
-  }
+  if (!mongoose.isObjectIdOrHexString(req.params.id))
+    return res.status(400).json({ message: "Invalid ID." });
+  const ride = await Carpool.findOne({
+    _id: req.params.id,
+    status: { $ne: "Cancelled" },
+    departureAt: { $gt: new Date() },
+  })
+    .populate("creator", "fullName")
+    .lean();
+  if (
+    !ride ||
+    (ride.passengerPreference === "Girls Only" &&
+      req.user.gender !== "Female" &&
+      !ride.creator?._id.equals(req.user._id))
+  )
+    return res.status(404).json({ message: "Ride unavailable." });
+  res.json(view(ride, req.user));
 });
 
-router.post("/", authMiddleware, requireVerifiedUser, async (req, res) => {
+router.delete("/:id/request", async (req, res) => {
+  const ride = await Carpool.findById(req.params.id);
+  if (!ride || expired(ride) || ride.status === "Cancelled")
+    return res.status(409).json({ message: "Ride unavailable." });
+  const entry = ride.requests.find((r) => r.user.equals(req.user._id));
+  if (!entry) return res.status(404).json({ message: "Request not found." });
+  entry.deleteOne();
+  ride.status =
+    getApprovedSeatCount(ride) >= ride.seatsAvailable ? "Full" : "Open";
+  await ride.save();
+  res.json({ message: "Request withdrawn." });
+});
+
+router.post("/", async (req, res) => {
   try {
     const { safe, errors } = validateCarpoolPayload(req.body);
 
@@ -152,12 +277,12 @@ router.post("/", authMiddleware, requireVerifiedUser, async (req, res) => {
 
     return res.status(201).json(carpool);
   } catch (error) {
-    console.error("Carpool create error:", error);
-    return res.status(400).json({ message: "Failed to create carpool.", error: error.message });
+    console.error("Carpool create error:", error.name, res.get("X-Request-Id"));
+    return res.status(400).json({ message: "Failed to create carpool." });
   }
 });
 
-router.post("/:id/request", authMiddleware, requireVerifiedUser, async (req, res) => {
+router.post("/:id/request", async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -166,41 +291,57 @@ router.post("/:id/request", authMiddleware, requireVerifiedUser, async (req, res
     }
 
     const carpool = await Carpool.findById(id);
+    if (carpool && expired(carpool))
+      return res.status(409).json({ message: "This trip has departed." });
 
     if (!carpool) {
       return res.status(404).json({ message: "Carpool not found." });
     }
 
     if (carpool.creator.toString() === req.user._id.toString()) {
-      return res.status(400).json({ message: "You cannot request to join your own carpool." });
+      return res
+        .status(400)
+        .json({ message: "You cannot request to join your own carpool." });
     }
 
     if (carpool.status === "Cancelled") {
-      return res.status(400).json({ message: "This carpool is no longer active." });
+      return res
+        .status(400)
+        .json({ message: "This carpool is no longer active." });
     }
 
-    if (carpool.transportType === "Car") {
+    {
       const approvedSeatCount = getApprovedSeatCount(carpool);
       if (approvedSeatCount >= carpool.seatsAvailable) {
-        return res.status(400).json({ message: "This carpool has no seats left." });
+        return res
+          .status(400)
+          .json({ message: "This carpool has no seats left." });
       }
     }
 
     const existingRequest = carpool.requests.find(
-      (request) => request.user.toString() === req.user._id.toString()
+      (request) => request.user.toString() === req.user._id.toString(),
     );
 
     if (existingRequest) {
-      return res.status(400).json({ message: "You already requested to join this carpool." });
+      return res
+        .status(400)
+        .json({ message: "You already requested to join this carpool." });
     }
 
-    if (carpool.passengerPreference === "Girls Only") {
-      const user = await User.findById(req.user._id).select("gender");
-      if (!user || user.gender !== "Female") {
-        return res.status(403).json({ message: "This carpool is girls-only. Only female students can join." });
-      }
+    if (
+      carpool.passengerPreference === "Girls Only" &&
+      req.user.gender !== "Female"
+    ) {
+      return res
+        .status(403)
+        .json({
+          message: "This carpool is girls-only. Only female students can join.",
+        });
     }
 
+    if (carpool.requests.length >= 100)
+      return res.status(409).json({ message: "Request limit reached." });
     carpool.requests.push({
       user: req.user._id,
       status: "pending",
@@ -211,17 +352,25 @@ router.post("/:id/request", authMiddleware, requireVerifiedUser, async (req, res
 
     return res.json({ message: "Join request sent successfully." });
   } catch (error) {
-    console.error("Request join error:", error);
+    if (error instanceof mongoose.Error.VersionError) {
+      return res
+        .status(409)
+        .json({ message: "The carpool changed. Refresh and try again." });
+    }
+    console.error("Request join error:", error.name, res.get("X-Request-Id"));
     return res.status(500).json({ message: "Failed to request a join." });
   }
 });
 
-router.patch("/:id/requests/:requestId", authMiddleware, requireVerifiedUser, async (req, res) => {
+router.patch("/:id/requests/:requestId", async (req, res) => {
   try {
     const { id, requestId } = req.params;
     const { status } = req.body;
 
-    if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(requestId)) {
+    if (
+      !mongoose.Types.ObjectId.isValid(id) ||
+      !mongoose.Types.ObjectId.isValid(requestId)
+    ) {
       return res.status(400).json({ message: "Invalid ID." });
     }
 
@@ -230,13 +379,23 @@ router.patch("/:id/requests/:requestId", authMiddleware, requireVerifiedUser, as
     }
 
     const carpool = await Carpool.findById(id);
+    if (carpool && expired(carpool))
+      return res.status(409).json({ message: "This trip has departed." });
 
     if (!carpool) {
       return res.status(404).json({ message: "Carpool not found." });
     }
 
     if (carpool.creator.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: "Only the creator can manage requests." });
+      return res
+        .status(403)
+        .json({ message: "Only the creator can manage requests." });
+    }
+
+    if (carpool.status === "Cancelled") {
+      return res
+        .status(409)
+        .json({ message: "This carpool has been cancelled." });
     }
 
     const targetRequest = carpool.requests.id(requestId);
@@ -245,33 +404,56 @@ router.patch("/:id/requests/:requestId", authMiddleware, requireVerifiedUser, as
       return res.status(404).json({ message: "Join request not found." });
     }
 
-    if (status === "approved") {
+    if (status === "approved" && targetRequest.status !== "approved") {
+      const rider = await User.findById(targetRequest.user);
+      if (
+        !rider?.emailVerified ||
+        (carpool.passengerPreference === "Girls Only" &&
+          rider.gender !== "Female")
+      )
+        return res.status(409).json({ message: "Rider no longer eligible." });
       const approvedSeatCount = carpool.requests.filter(
-        (request) => request.status === "approved"
+        (request) => request.status === "approved",
       ).length;
 
-      if (carpool.transportType === "Car" && approvedSeatCount >= carpool.seatsAvailable) {
-        return res.status(400).json({ message: "This carpool has reached capacity." });
+      if (approvedSeatCount >= carpool.seatsAvailable) {
+        return res
+          .status(400)
+          .json({ message: "This carpool has reached capacity." });
       }
     }
 
     targetRequest.status = status;
 
-    if (carpool.transportType === "Car") {
-      const approvedCount = carpool.requests.filter((request) => request.status === "approved").length;
-      carpool.status = approvedCount >= carpool.seatsAvailable ? "Full" : "Open";
+    {
+      const approvedCount = carpool.requests.filter(
+        (request) => request.status === "approved",
+      ).length;
+      carpool.status =
+        approvedCount >= carpool.seatsAvailable ? "Full" : "Open";
     }
 
     await carpool.save();
 
     return res.json({ message: `Request ${status}.` });
   } catch (error) {
-    console.error("Manage carpool request error:", error);
-    return res.status(500).json({ message: "Failed to update request status." });
+    if (error instanceof mongoose.Error.VersionError) {
+      return res
+        .status(409)
+        .json({ message: "The carpool changed. Refresh and try again." });
+    }
+    console.error(
+      "Manage carpool request error:",
+      error.name,
+      res.get("X-Request-Id"),
+    );
+    return res
+      .status(500)
+      .json({ message: "Failed to update request status." });
   }
 });
 
-router.patch("/:id", authMiddleware, requireVerifiedUser, async (req, res) => {
+router.patch("/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -280,32 +462,78 @@ router.patch("/:id", authMiddleware, requireVerifiedUser, async (req, res) => {
     }
 
     const carpool = await Carpool.findById(id);
+    if (carpool && expired(carpool))
+      return res.status(409).json({ message: "This trip has departed." });
 
     if (!carpool) {
       return res.status(404).json({ message: "Carpool not found." });
     }
 
     if (carpool.creator.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: "You can only edit your own carpool." });
+      return res
+        .status(403)
+        .json({ message: "You can only edit your own carpool." });
     }
 
-    const { safe, errors } = validateCarpoolPayload({ ...carpool.toObject(), ...req.body });
+    if (carpool.status === "Cancelled") {
+      return res
+        .status(409)
+        .json({ message: "This carpool has been cancelled." });
+    }
+
+    const { safe, errors } = validateCarpoolPayload({
+      ...carpool.toObject(),
+      ...req.body,
+    });
 
     if (errors.length) {
       return res.status(400).json({ message: errors[0] });
     }
 
+    const approvedCount = getApprovedSeatCount(carpool);
+    if (
+      carpool.requests.length &&
+      (safe.passengerPreference !== carpool.passengerPreference ||
+        safe.transportType !== carpool.transportType ||
+        safe.departureAt.getTime() !== carpool.departureAt.getTime() ||
+        safe.startingLocation !== carpool.startingLocation ||
+        safe.destination !== carpool.destination ||
+        safe.area !== (carpool.area || "") ||
+        JSON.stringify(safe.stops) !== JSON.stringify(carpool.stops) ||
+        safe.fareAmount !== carpool.fareAmount ||
+        safe.fareType !== carpool.fareType)
+    )
+      return res
+        .status(409)
+        .json({
+          message:
+            "Trip terms are locked after a request. Cancel and repost to change them.",
+        });
+    if (safe.seatsAvailable < approvedCount) {
+      return res
+        .status(400)
+        .json({
+          message:
+            "Capacity cannot be lower than the approved passenger count.",
+        });
+    }
     Object.assign(carpool, safe);
+    carpool.status = approvedCount >= safe.seatsAvailable ? "Full" : "Open";
     await carpool.save();
 
     return res.json({ message: "Carpool updated successfully.", carpool });
   } catch (error) {
-    console.error("Update carpool error:", error);
+    if (error instanceof mongoose.Error.VersionError) {
+      return res
+        .status(409)
+        .json({ message: "The carpool changed. Refresh and try again." });
+    }
+    console.error("Update carpool error:", error.name, res.get("X-Request-Id"));
     return res.status(500).json({ message: "Failed to update carpool." });
   }
 });
 
-router.delete("/:id", authMiddleware, requireVerifiedUser, async (req, res) => {
+router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -314,21 +542,32 @@ router.delete("/:id", authMiddleware, requireVerifiedUser, async (req, res) => {
     }
 
     const carpool = await Carpool.findById(id);
+    if (carpool && expired(carpool))
+      return res.status(409).json({ message: "This trip has departed." });
 
     if (!carpool) {
       return res.status(404).json({ message: "Carpool not found." });
     }
 
     if (carpool.creator.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: "You can only cancel your own carpool." });
+      return res
+        .status(403)
+        .json({ message: "You can only cancel your own carpool." });
     }
 
     carpool.status = "Cancelled";
     await carpool.save();
-
-    return res.json({ message: "Carpool cancelled successfully." });
+    return res.json({
+      message:
+        "Carpool cancelled. Riders can see the cancellation in their requests.",
+    });
   } catch (error) {
-    console.error("Delete carpool error:", error);
+    if (error instanceof mongoose.Error.VersionError) {
+      return res
+        .status(409)
+        .json({ message: "The carpool changed. Refresh and try again." });
+    }
+    console.error("Delete carpool error:", error.name, res.get("X-Request-Id"));
     return res.status(500).json({ message: "Failed to cancel carpool." });
   }
 });

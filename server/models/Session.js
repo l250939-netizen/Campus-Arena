@@ -1,12 +1,13 @@
-
 const mongoose = require("mongoose");
 
 const sessionSchema = new mongoose.Schema(
   {
+    cancelled: { type: Boolean, default: false },
     title: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
+      maxlength: 160,
     },
 
     category: {
@@ -23,80 +24,87 @@ const sessionSchema = new mongoose.Schema(
         "Cards",
         "FIFA",
         "Tekken",
-        "Study Session"
-      ]
+        "Study Session",
+      ],
     },
 
     audience: {
       type: String,
       enum: ["All", "Girls only"],
-      default: "All"
+      default: "All",
     },
 
     location: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
+      maxlength: 160,
     },
 
     startTime: {
       type: Date,
-      required: true
+      required: true,
     },
 
     durationMinutes: {
       type: Number,
       required: true,
-      min: 15
+      min: 15,
+      max: 1440,
+      validate: Number.isInteger,
     },
 
     maxParticipants: {
       type: Number,
       required: true,
-      min: 2
+      min: 2,
+      max: 500,
+      validate: Number.isInteger,
     },
 
     attendance: [
       {
         user: {
           type: mongoose.Schema.Types.ObjectId,
-          ref: "User"
+          ref: "User",
         },
         present: {
           type: Boolean,
-          default: false
+          default: false,
         },
         markedAt: {
           type: Date,
-          default: Date.now
-        }
-      }
+          default: Date.now,
+        },
+      },
     ],
 
     studyDetails: {
-  topic: String,
-  department: String,
-  batch: String
-},
+      topic: { type: String, trim: true, maxlength: 160 },
+      department: { type: String, trim: true, maxlength: 160 },
+      batch: { type: String, trim: true, maxlength: 160 },
+    },
 
-createdBy: {
-  type: mongoose.Schema.Types.ObjectId,
-  ref: "User",
-  required: true
-},
-participants: [
-  {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User"
-  }
-]
-
-
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    participants: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
   },
-  
+
   {
-    timestamps: true
-  }
+    timestamps: true,
+    optimisticConcurrency: true,
+  },
 );
 
+sessionSchema.index({ startTime: -1, _id: -1 });
+sessionSchema.index({ participants: 1, startTime: -1, _id: -1 });
+sessionSchema.index({ createdBy: 1, startTime: -1, _id: -1 });
 module.exports = mongoose.model("Session", sessionSchema);

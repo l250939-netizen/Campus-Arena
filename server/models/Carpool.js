@@ -7,6 +7,7 @@ const carpoolSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+    area: { type: String, maxlength: 60 },
     journeyType: {
       type: String,
       enum: ["From Uni", "To Uni"],
@@ -28,6 +29,7 @@ const carpoolSchema = new mongoose.Schema(
         trim: true,
       },
     ],
+    departureAt: { type: Date, required: true },
     journeyDate: {
       type: Date,
       required: true,
@@ -97,7 +99,11 @@ const carpoolSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+    optimisticConcurrency: true,
+  },
 );
 
+carpoolSchema.index({ journeyType: 1, departureAt: 1, _id: 1 });
+carpoolSchema.index({ creator: 1, createdAt: -1, _id: -1 });
+carpoolSchema.index({ "requests.user": 1, updatedAt: -1, _id: -1 });
 module.exports = mongoose.model("Carpool", carpoolSchema);

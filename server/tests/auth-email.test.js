@@ -1,6 +1,15 @@
-jest.mock("nodemailer", () => ({
-  createTransport: jest.fn(),
-}));
+process.env.NODE_ENV = "test";
+const database = require("./database");
+const {
+  describe,
+  it,
+  before: beforeAll,
+  after: afterAll,
+  beforeEach,
+} = require("node:test");
+const { expect } = require("expect");
+const jest = require("jest-mock");
+require("nodemailer").createTransport = jest.fn();
 
 process.env.JWT_SECRET = "email-test-secret";
 process.env.APP_URL = "http://localhost:5173";
@@ -10,9 +19,8 @@ process.env.SMTP_USER = "campusarena@example.test";
 process.env.SMTP_PASS = "test-password";
 process.env.SMTP_FROM = "CampusArena <campusarena@example.test>";
 
-jest.setTimeout(120000);
-
 const crypto = require("crypto");
+const jwt = require("jsonwebtoken");
 const request = require("supertest");
 const mongoose = require("mongoose");
 const nodemailer = require("nodemailer");
@@ -37,7 +45,7 @@ function registrationDetails(email = "student@nu.edu.pk") {
 }
 
 function tokenFromMessage(message) {
-  const match = message.match(/verify-email\?token=([a-f0-9]{64})/i);
+  const match = message.match(/\/verify-email#token=([a-f0-9]{64})/i);
   return match && match[1];
 }
 
@@ -48,34 +56,60 @@ async function register(email) {
 }
 
 beforeAll(async () => {
-  const mongoUri = new URL(process.env.MONGO_URI);
-  mongoUri.pathname = "/campusarena_email_test";
-  await mongoose.connect(mongoUri.toString());
+  await database.start();
 });
 
 afterAll(async () => {
-  await mongoose.disconnect();
+  await database.stop();
 });
 
 beforeEach(async () => {
-  await mongoose.connection.db.dropDatabase();
-  transporter.sendMail.mockReset().mockResolvedValue({ messageId: "test-message" });
+  await database.clear();
+  transporter.sendMail
+    .mockReset()
+    .mockResolvedValue({ messageId: "test-message" });
   transporter.verify.mockReset().mockResolvedValue(true);
 });
 
 describe("CampusArena email verification", () => {
-  it("accepts university email addresses on nu.edu.pk subdomains", async () => {
-    const response = await register("student@isb.nu.edu.pk");
+  it("accepts email addresses from domains outside nu.edu.pk", async () => {
+    const response = await register("student@example.org");
 
     expect(response.status).toBe(201);
-    expect(response.body.user.email).toBe("student@isb.nu.edu.pk");
+    expect(response.body.user.email).toBe("student@example.org");
   });
 
-  it("rejects domains that only contain but do not end with nu.edu.pk", async () => {
-    const response = await register("student@notnu.edu.pk");
+  it("rejects malformed email addresses", async () => {
+    const response = await register("student@not-a-domain");
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toMatch(/ending in nu\.edu\.pk/i);
+    expect(response.body.message).toMatch(/valid email address/i);
+  });
+
+  it("requires confirmation after previewing a verification link", async () => {
+    const email = "directverify@example.org";
+    await register(email);
+    expect(await User.findOne({ email })).toBeTruthy();
+
+    const verificationToken = await request(app)
+      .post("/api/auth/login")
+      .send({ email, password: "securepass123" });
+    expect(verificationToken.status).toBe(403);
+
+    const mail = transporter.sendMail.mock.calls[0][0];
+    const token = tokenFromMessage(mail.text);
+    const response = await request(app).get(
+      `/api/auth/verify-email?token=${token}`,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toContain("/verify-email#token=");
+    expect((await User.findOne({ email })).emailVerified).toBe(false);
+    await request(app)
+      .post("/api/auth/verify-email")
+      .send({ token })
+      .expect(200);
+    expect((await User.findOne({ email })).emailVerified).toBe(true);
   });
 
   it("sends a branded verification email and stores only the token hash", async () => {
@@ -91,7 +125,7 @@ describe("CampusArena email verification", () => {
         port: 587,
         secure: false,
         auth: { user: "campusarena@example.test", pass: "test-password" },
-      })
+      }),
     );
 
     const mail = transporter.sendMail.mock.calls[0][0];
@@ -108,20 +142,22 @@ describe("CampusArena email verification", () => {
     expect(verificationToken).toMatch(/^[a-f0-9]{64}$/i);
 
     const user = await User.findOne({ email }).select(
-      "+verificationTokenHash +verificationTokenExpiresAt"
+      "+verificationTokenHash +verificationTokenExpiresAt",
     );
     expect(user.emailVerified).toBe(false);
     expect(user.verificationTokenHash).toBe(
-      crypto.createHash("sha256").update(verificationToken).digest("hex")
+      crypto.createHash("sha256").update(verificationToken).digest("hex"),
     );
     expect(user.verificationTokenHash).not.toBe(verificationToken);
-    expect(user.verificationTokenExpiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect(user.verificationTokenExpiresAt.getTime()).toBeGreaterThan(
+      Date.now(),
+    );
   });
 
   it("accepts a valid token once and rejects invalid, expired, and reused tokens", async () => {
     const response = await register("verifyonce@nu.edu.pk");
     const verificationToken = tokenFromMessage(
-      transporter.sendMail.mock.calls[0][0].text
+      transporter.sendMail.mock.calls[0][0].text,
     );
 
     const invalidResponse = await request(app)
@@ -136,7 +172,7 @@ describe("CampusArena email verification", () => {
     expect(verifiedResponse.body.user.emailVerified).toBe(true);
 
     const user = await User.findOne({ email: response.body.user.email }).select(
-      "+verificationTokenHash +verificationTokenExpiresAt"
+      "+verificationTokenHash +verificationTokenExpiresAt",
     );
     expect(user.verificationTokenHash).toBeNull();
     expect(user.verificationTokenExpiresAt).toBeNull();
@@ -150,11 +186,11 @@ describe("CampusArena email verification", () => {
   it("rejects expired verification tokens", async () => {
     const response = await register("expired@nu.edu.pk");
     const verificationToken = tokenFromMessage(
-      transporter.sendMail.mock.calls[0][0].text
+      transporter.sendMail.mock.calls[0][0].text,
     );
     await User.updateOne(
       { email: response.body.user.email },
-      { $set: { verificationTokenExpiresAt: new Date(Date.now() - 1000) } }
+      { $set: { verificationTokenExpiresAt: new Date(Date.now() - 1000) } },
     );
 
     const verifyResponse = await request(app)
@@ -168,7 +204,9 @@ describe("CampusArena email verification", () => {
   it("throttles resends and replaces a previous token after the cooldown", async () => {
     const email = "resend@nu.edu.pk";
     await register(email);
-    const oldToken = tokenFromMessage(transporter.sendMail.mock.calls[0][0].text);
+    const oldToken = tokenFromMessage(
+      transporter.sendMail.mock.calls[0][0].text,
+    );
 
     const throttledResponse = await request(app)
       .post("/api/auth/resend-verification")
@@ -178,7 +216,13 @@ describe("CampusArena email verification", () => {
 
     await User.updateOne(
       { email },
-      { $set: { verificationTokenExpiresAt: new Date(Date.now() - 48 * 60 * 60 * 1000) } }
+      {
+        $set: {
+          verificationTokenExpiresAt: new Date(
+            Date.now() - 48 * 60 * 60 * 1000,
+          ),
+        },
+      },
     );
 
     const resendResponse = await request(app)
@@ -187,7 +231,9 @@ describe("CampusArena email verification", () => {
     expect(resendResponse.status).toBe(202);
     expect(transporter.sendMail).toHaveBeenCalledTimes(2);
 
-    const newToken = tokenFromMessage(transporter.sendMail.mock.calls[1][0].text);
+    const newToken = tokenFromMessage(
+      transporter.sendMail.mock.calls[1][0].text,
+    );
     expect(newToken).toBeTruthy();
     expect(newToken).not.toBe(oldToken);
 
@@ -218,24 +264,38 @@ describe("CampusArena email verification", () => {
   });
 
   it("keeps the account unverified and avoids exposing SMTP details when delivery fails", async () => {
-    transporter.sendMail.mockRejectedValueOnce(new Error("SMTP authentication failed"));
+    transporter.sendMail.mockRejectedValueOnce(
+      new Error("SMTP authentication failed"),
+    );
 
     const response = await register("mailfailure@nu.edu.pk");
 
     expect(response.status).toBe(201);
     expect(response.body.user.emailVerified).toBe(false);
     expect(response.body.verificationToken).toBeUndefined();
-    expect(JSON.stringify(response.body)).not.toContain("SMTP authentication failed");
+    expect(JSON.stringify(response.body)).not.toContain(
+      "SMTP authentication failed",
+    );
   });
 
-  it("allows an unverified user to log in but blocks session and carpool actions", async () => {
+  it("blocks login and session and carpool actions until verification", async () => {
     await register("unverified@nu.edu.pk");
     const loginResponse = await request(app)
       .post("/api/auth/login")
       .send({ email: "unverified@nu.edu.pk", password: "securepass123" });
-    expect(loginResponse.status).toBe(200);
+    expect(loginResponse.status).toBe(403);
+    expect(loginResponse.body.requiresEmailVerification).toBe(true);
+    expect(loginResponse.body.token).toBeUndefined();
 
-    const authorization = `Bearer ${loginResponse.body.token}`;
+    const unverifiedUser = await User.findOne({
+      email: "unverified@nu.edu.pk",
+    });
+    const unverifiedToken = jwt.sign(
+      { userId: unverifiedUser._id.toString() },
+      process.env.JWT_SECRET,
+      { expiresIn: "1h" },
+    );
+    const authorization = `Bearer ${unverifiedToken}`;
     const id = new mongoose.Types.ObjectId().toString();
     const sessionPayload = {
       title: "Restricted session",
@@ -267,4 +327,64 @@ describe("CampusArena email verification", () => {
     expect(createCarpool.status).toBe(403);
     expect(joinCarpool.status).toBe(403);
   });
+});
+it("revokes sessions on logout and password reset and rejects password truncation", async () => {
+  const email = "recovery@example.org";
+  const long = "é".repeat(37);
+  await request(app)
+    .post("/api/auth/register")
+    .send({
+      ...registrationDetails(email),
+      password: long,
+      confirmPassword: long,
+    })
+    .expect(400);
+  await register(email);
+  const token = tokenFromMessage(transporter.sendMail.mock.calls[0][0].text);
+  const results = await Promise.all(
+    [1, 2].map(() =>
+      request(app).post("/api/auth/verify-email").send({ token }),
+    ),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+  const login = async () =>
+    "Bearer " +
+    (
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email, password: "securepass123" })
+        .expect(200)
+    ).body.token;
+  const first = await login();
+  await request(app)
+    .post("/api/auth/logout")
+    .set("Authorization", first)
+    .expect(200);
+  await request(app)
+    .get("/api/auth/me")
+    .set("Authorization", first)
+    .expect(401);
+  const second = await login();
+  await request(app)
+    .post("/api/auth/forgot-password")
+    .send({ email })
+    .expect(202);
+  for (
+    let i = 0;
+    i < 100 && !(await User.exists({ email, resetHash: { $type: "string" } }));
+    i++
+  )
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  const reset = transporter.sendMail.mock.calls[1][0].text.split("#token=")[1];
+  const payload = { token: reset, password: "newpass1234" };
+  await request(app).post("/api/auth/reset-password").send(payload).expect(200);
+  await request(app).post("/api/auth/reset-password").send(payload).expect(400);
+  await request(app)
+    .get("/api/auth/me")
+    .set("Authorization", second)
+    .expect(401);
+  await request(app)
+    .post("/api/auth/login")
+    .send({ email, password: payload.password })
+    .expect(200);
 });

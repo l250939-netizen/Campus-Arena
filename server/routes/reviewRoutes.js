@@ -1,4 +1,3 @@
-
 const express = require("express");
 const mongoose = require("mongoose");
 const Review = require("../models/Review");
@@ -7,37 +6,51 @@ const authMiddleware = require("../middleware/authMiddleware");
 const requireVerifiedUser = require("../middleware/requireVerifiedUser");
 
 const router = express.Router();
+router.use(authMiddleware, requireVerifiedUser);
+router.param("sessionId", async (req, res, next, id) => {
+  if (!mongoose.isObjectIdOrHexString(id))
+    return res.status(400).json({ message: "Invalid session ID." });
+  const session = await Session.findOne({ _id: id, cancelled: { $ne: true } });
+  if (!session) return res.status(404).json({ message: "Session not found." });
+  if (
+    !session.createdBy.equals(req.user._id) &&
+    !session.participants.some((p) => p.equals(req.user._id))
+  )
+    return res
+      .status(403)
+      .json({ message: "Reviews are private to the session." });
+  req.sessionRecord = session;
+  next();
+});
 
+router.get("/session/:sessionId/mine", async (req, res) => {
+  try {
+    const { sessionId } = req.params;
 
-router.get(
-  "/session/:sessionId/mine",
-  authMiddleware,
-  async (req, res) => {
-    try {
-      const { sessionId } = req.params;
-
-      if (!mongoose.Types.ObjectId.isValid(sessionId)) {
-        return res.status(400).json({
-          message: "Invalid session ID.",
-        });
-      }
-
-      const review = await Review.findOne({
-        session: sessionId,
-        reviewer: req.user._id,
-      });
-
-      return res.json({ review });
-    } catch (error) {
-      console.error("Fetch my review error:", error);
-
-      return res.status(500).json({
-        message: "Could not load your review.",
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      return res.status(400).json({
+        message: "Invalid session ID.",
       });
     }
-  }
-);
 
+    const review = await Review.findOne({
+      session: sessionId,
+      reviewer: req.user._id,
+    });
+
+    return res.json({ review });
+  } catch (error) {
+    console.error(
+      "Fetch my review error:",
+      error.name,
+      res.get("X-Request-Id"),
+    );
+
+    return res.status(500).json({
+      message: "Could not load your review.",
+    });
+  }
+});
 
 // GET reviews for a session
 router.get("/session/:sessionId", async (req, res) => {
@@ -48,19 +61,22 @@ router.get("/session/:sessionId", async (req, res) => {
       return res.status(400).json({ message: "Invalid session ID." });
     }
 
-    const reviews = await Review.find({ session: sessionId })
-      .populate("reviewer", "fullName")
-      .sort({ createdAt: -1 });
+    const reviews = await require("../utils/page").page(
+      Review.find({ session: sessionId })
+        .select("rating comment createdAt")
+        .sort({ createdAt: -1, _id: -1 }),
+      req,
+    );
 
     return res.json(reviews);
   } catch (error) {
-    console.error("Fetch reviews error:", error);
+    console.error("Fetch reviews error:", error.name, res.get("X-Request-Id"));
     return res.status(500).json({ message: "Could not load reviews." });
   }
 });
 
 // POST a review for a completed session
-router.post("/session/:sessionId", authMiddleware, requireVerifiedUser, async (req, res) => {
+router.post("/session/:sessionId", async (req, res) => {
   try {
     const { sessionId } = req.params;
     const rating = Number(req.body.rating);
@@ -83,7 +99,7 @@ router.post("/session/:sessionId", authMiddleware, requireVerifiedUser, async (r
       });
     }
 
-    const session = await Session.findById(sessionId);
+    const session = req.sessionRecord;
 
     if (!session) {
       return res.status(404).json({ message: "Session not found." });
@@ -95,8 +111,8 @@ router.post("/session/:sessionId", authMiddleware, requireVerifiedUser, async (r
       });
     }
 
-    const isParticipant = session.participants.some(
-      (participantId) => participantId.equals(req.user._id)
+    const isParticipant = session.participants.some((participantId) =>
+      participantId.equals(req.user._id),
     );
 
     if (!isParticipant) {
@@ -105,6 +121,12 @@ router.post("/session/:sessionId", authMiddleware, requireVerifiedUser, async (r
       });
     }
 
+    if (
+      !session.attendance.some((e) => e.user.equals(req.user._id) && e.present)
+    )
+      return res
+        .status(403)
+        .json({ message: "Your host must confirm attendance first." });
     const endTime =
       new Date(session.startTime).getTime() +
       Number(session.durationMinutes) * 60 * 1000;
@@ -135,7 +157,7 @@ router.post("/session/:sessionId", authMiddleware, requireVerifiedUser, async (r
       });
     }
 
-    console.error("Submit review error:", error);
+    console.error("Submit review error:", error.name, res.get("X-Request-Id"));
     return res.status(500).json({ message: "Could not submit review." });
   }
 });
