@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { API_BASE_URL } from "../config";
+import { apiRequest } from "../services/api";
 
-const API_URL = `${API_BASE_URL}/api/auth`;
+const API_URL = `/api/auth`;
 
 function Auth({ user, onLogin, onLogout, onEmailVerified }) {
+  const [remember, setRemember] = useState(false);
   const [mode, setMode] = useState("login");
 
   const [form, setForm] = useState({
@@ -41,19 +42,10 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
       setMessage("");
 
       try {
-        const response = await fetch(`${API_URL}/verify-email`, {
+        const data = await apiRequest(`${API_URL}/verify-email`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
           body: JSON.stringify({ token }),
         });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.message || "Could not verify this email.");
-        }
 
         setVerificationToken("");
         setConfirmToken("");
@@ -90,11 +82,10 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
     setError("");
     setMessage("");
     try {
-      const response = await fetch(
+      const result = await apiRequest(
         API_URL + (resetToken ? "/reset-password" : "/forgot-password"),
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
             resetToken
               ? { token: resetToken, password: form.password }
@@ -102,8 +93,6 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
           ),
         },
       );
-      const result = await response.json();
-      if (!response.ok) throw Error(result.message);
       setResetToken("");
       switchMode("login");
       setMessage(result.message);
@@ -149,19 +138,10 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
     setMessage("");
 
     try {
-      const response = await fetch(`${API_URL}/resend-verification`, {
+      const data = await apiRequest(`${API_URL}/resend-verification`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
         body: JSON.stringify({ email }),
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Could not resend verification email.");
-      }
 
       setMessage(data.message || "Verification email sent.");
       setVerificationToken(data.verificationToken || "");
@@ -193,26 +173,15 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
               gender: form.gender,
             }
           : {
+              remember,
               email: form.email.trim(),
               password: form.password,
             };
 
-      const response = await fetch(`${API_URL}${endpoint}`, {
+      const data = await apiRequest(`${API_URL}${endpoint}`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
         body: JSON.stringify(payload),
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        if (response.status === 403 && data.requiresEmailVerification) {
-          setPendingVerificationEmail(data.email || form.email.trim());
-        }
-        throw new Error(data.message || "Something went wrong.");
-      }
 
       if (mode === "register") {
         setMessage(
@@ -229,7 +198,7 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
           gender: "Prefer not to say",
         });
       } else {
-        onLogin(data.user, data.token);
+        onLogin(data.user, data.token, remember);
         setForm({
           fullName: "",
           email: "",
@@ -238,6 +207,9 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
         });
       }
     } catch (err) {
+      if (err.status === 403 && err.data?.requiresEmailVerification) {
+        setPendingVerificationEmail(err.data.email || form.email.trim());
+      }
       setError(err.message);
     } finally {
       setSubmitting(false);
@@ -410,6 +382,16 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
             />
           </label>
 
+          {mode === "login" && (
+            <label className="remember">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+              />
+              Keep me signed in for 7 days on this device
+            </label>
+          )}
           <button className="auth-submit" type="submit" disabled={submitting}>
             {submitting
               ? "Please wait..."

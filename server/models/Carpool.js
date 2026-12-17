@@ -1,7 +1,14 @@
+const { defaultCampus } = require("../campuses");
 const mongoose = require("mongoose");
 
 const carpoolSchema = new mongoose.Schema(
   {
+    university: {
+      type: String,
+      required: true,
+      immutable: true,
+      default: defaultCampus,
+    },
     creator: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -103,7 +110,13 @@ const carpoolSchema = new mongoose.Schema(
   },
 );
 
-carpoolSchema.index({ journeyType: 1, departureAt: 1, _id: 1 });
-carpoolSchema.index({ creator: 1, createdAt: -1, _id: -1 });
-carpoolSchema.index({ "requests.user": 1, updatedAt: -1, _id: -1 });
+carpoolSchema.index({ university: 1, journeyType: 1, departureAt: 1, _id: 1 });
+carpoolSchema.index({ university: 1, creator: 1, createdAt: -1, _id: -1 });
+carpoolSchema.index({
+  university: 1,
+  "requests.user": 1,
+  updatedAt: -1,
+  _id: -1,
+});
+carpoolSchema.index({ university: 1, creator: 1, updatedAt: -1, _id: -1 });
 module.exports = mongoose.model("Carpool", carpoolSchema);

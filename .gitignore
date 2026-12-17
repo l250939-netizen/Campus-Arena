@@ -19,3 +19,6 @@ server/jest-results.txt
 server/verification-log.txt
 test-results/
 playwright-report/
+/server/.data/
+*.arena-backup
+/release/

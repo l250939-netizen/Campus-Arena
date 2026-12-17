@@ -19,7 +19,7 @@ Yes. For this revision, put the Vite project on Vercel and run Express on a pers
 - [ ] Expose an Express entry that awaits validated, reusable database initialization before serving requests. Exporting server/app.js alone skips server/server.js and leaves readiness unset. Bound each pool and test concurrent cold starts. [Mongoose connection reuse](https://mongoosejs.com/docs/lambda.html)
 - [ ] Keep static assets on the frontend. Vercel ignores express.static. Run migrations separately from request startup. [Vercel Express guide](https://vercel.com/docs/frameworks/backend/express)
 - [ ] Replace the five-minute interval with a secured scheduled worker or external queue. Confirm schedule support on your plan, prevent duplicate sends and alert on missed work. [Cron operations](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs)
-- [ ] In server/routes/authRoutes.js, forgot-password replies before sending mail and saving the reset hash. Use a durable queue or finish the operation before returning. Check mail timeouts and retries. [Sending email on Vercel](https://vercel.com/kb/guide/sending-emails-from-an-application-on-vercel)
+- [ ] Password recovery now records work in MongoDB before responding. If moving the API to functions, provide a reliable trigger for [recovery retries](server/services/recovery.js) alongside queued support mail. Verify delivery through cold starts and temporary provider failures. [Sending email on Vercel](https://vercel.com/kb/guide/sending-emails-from-an-application-on-vercel)
 
 ## Review checklist for AI-assisted code
 

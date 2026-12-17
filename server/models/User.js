@@ -1,3 +1,4 @@
+const { defaultCampus, registrationCampuses } = require("../campuses");
 const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema(
@@ -17,7 +18,13 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    bio: { type: String, default: "", maxlength: 200 },
+    readThrough: { type: Date, default: () => new Date(0) },
+    deletionUntil: Date,
+    suspended: { type: Boolean, default: false },
     tokenVersion: { type: Number, default: 0 },
+    recoveryQueued: { type: Date, select: false },
+    recoveryDue: { type: Date, select: false },
     resetHash: { type: String, select: false },
     resetUntil: { type: Date, select: false },
     resendLock: { type: Date, select: false },
@@ -29,8 +36,8 @@ const userSchema = new mongoose.Schema(
 
     university: {
       type: String,
-      enum: ["FAST Islamabad"],
-      default: "FAST Islamabad",
+      enum: registrationCampuses,
+      default: defaultCampus,
     },
 
     gender: {
@@ -69,5 +76,11 @@ userSchema.index(
   { verificationTokenHash: 1 },
   { partialFilterExpression: { verificationTokenHash: { $type: "string" } } },
 );
+userSchema.index({ recoveryDue: 1 }, { sparse: true });
 userSchema.index({ resetHash: 1 }, { sparse: true });
+userSchema.index(
+  { university: 1, suspended: 1 },
+  { partialFilterExpression: { suspended: true } },
+);
+userSchema.index({ university: 1, _id: -1 });
 module.exports = mongoose.model("User", userSchema);

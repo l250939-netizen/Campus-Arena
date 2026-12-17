@@ -1,9 +1,9 @@
 const BugReport = require("../models/BugReport");
-const { sendEmail, isSmtpConfigured } = require("./smtpService");
+const { sendEmail, isEmailConfigured } = require("../services/email");
 
 // Lease attempts so separate replicas cannot send the same queued report concurrently.
 async function deliverReport(id) {
-  if (!isSmtpConfigured() || !process.env.SUPPORT_EMAIL) return;
+  if (!isEmailConfigured() || !process.env.SUPPORT_EMAIL) return;
   const report = await BugReport.findOneAndUpdate(
     {
       _id: id,
@@ -48,7 +48,9 @@ async function retryReports() {
     attempts: { $lt: 4 },
     retryAt: { $lte: new Date() },
   })
+    .sort({ retryAt: 1 })
     .select("_id")
+    .lean()
     .limit(10);
   for (const report of reports) await deliverReport(report._id);
 }

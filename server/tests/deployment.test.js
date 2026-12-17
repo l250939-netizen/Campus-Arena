@@ -22,6 +22,14 @@ it("migrates legacy carpool dates and production indexes twice safely", async ()
   const ride = await rides.findById(insertedId);
   assert.equal(ride.departureAt.toISOString(), "2029-12-31T20:15:00.000Z");
   assert.equal(ride.seatsAvailable, 1);
+  assert.equal(
+    (await rides.collection.findOne({ _id: insertedId })).university,
+    "FAST Islamabad",
+  );
+  assert.equal(
+    await mongoose.connection.collection("schema_migrations").countDocuments(),
+    2,
+  );
   await checkIndexes();
   await request(app).get("/api").expect(200);
   app.locals.draining = true;

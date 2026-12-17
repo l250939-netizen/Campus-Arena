@@ -603,3 +603,17 @@ main a:focus-visible {
     padding-right: 137px;
   }
 }
+
+.server-wait {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(90vw, 430px);
+  z-index: 1000;
+  color: white;
+  background: #132e24;
+  padding: 12px;
+  border-radius: 12px;
+  text-align: center;
+}

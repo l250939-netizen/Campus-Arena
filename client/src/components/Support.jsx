@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API_BASE_URL } from "../config";
+import { apiRequest } from "../services/api";
 
 const initialReport = {
   name: "",
@@ -31,19 +31,13 @@ function Support({ user }) {
     setError("");
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/support/bug-report`, {
+      const data = await apiRequest(`/api/support/bug-report`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...report,
           pageUrl: window.location.pathname,
         }),
       });
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Could not submit the bug report.");
-      }
 
       setMessage(data.message);
       setReport(initialReport);

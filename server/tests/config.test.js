@@ -23,6 +23,8 @@ describe("backend production config", () => {
   it("fails closed on unspecified mode, weak secrets and insecure origins", () => {
     Object.assign(process.env, {
       NODE_ENV: "production",
+      ACCESS_MODE: "private",
+      BETA_EMAILS: "tester@example.org",
       APP_URL: "https://arena.example",
       CLIENT_ORIGIN: "https://arena.example",
       API_URL: "https://api.arena.example",

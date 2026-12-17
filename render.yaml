@@ -1,0 +1,36 @@
+# Review and apply manually after preparing a separate Atlas beta database.
+services:
+  - type: web
+    name: campusarena-api
+    runtime: node
+    plan: free
+    rootDir: server
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/live
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      - key: API_ONLY
+        value: 'true'
+      - key: ACCESS_MODE
+        value: private
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: JWT_SECRET
+        generateValue: true
+      - key: BETA_EMAILS
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false

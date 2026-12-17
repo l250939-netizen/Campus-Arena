@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { API_BASE_URL } from "./config";
 
 export function useFeed(request, path, enabled) {
   const [state, setState] = useState({ items: [], loading: false, error: "" });
-  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState({ path, offset: 0 });
+  const offset = page.path === path ? page.offset : 0;
+  function setOffset(value) {
+    setPage({ path, offset: value });
+  }
+  if (page.path !== path) setPage({ path, offset: 0 });
   const current = useRef(null);
   const active = useRef("");
   const key = path + ":" + offset;
@@ -22,24 +26,43 @@ export function useFeed(request, path, enabled) {
     setState((previous) => ({ ...previous, loading: true, error: "" }));
     try {
       const separator = path.includes("?") ? "&" : "?";
-      const response = await request(
-        API_BASE_URL + "/api/" + path + separator + "offset=" + offset,
-        { signal },
+      let hasMore = false;
+      const data = await request(
+        "/api/" + path + separator + "offset=" + offset,
+        {
+          signal,
+          onPage: (value) => {
+            hasMore = value;
+          },
+        },
       );
-      const data = await response.json();
-      if (!response.ok) throw Error(data.message || "Could not fetch records.");
-      if (!signal.aborted) setState({ items: data, loading: false, error: "" });
+      if (!signal.aborted) {
+        if (!data.length && offset > 0) {
+          setPage({ path, offset: Math.max(0, offset - 24) });
+          return;
+        }
+        setState({ key, items: data, hasMore, loading: false, error: "" });
+      }
     } catch (err) {
       if (!signal.aborted)
-        setState({ items: [], loading: false, error: err.message });
+        setState({ key, items: [], loading: false, error: err.message });
     }
   }, [request, path, enabled, offset, key]);
   useEffect(() => {
     const timer = setTimeout(load, 0);
+    window.addEventListener("arena-safety-change", load);
     return () => {
       clearTimeout(timer);
+      window.removeEventListener("arena-safety-change", load);
       current.current?.abort();
     };
   }, [load]);
-  return { ...state, load, offset, setOffset };
+  return {
+    ...(state.key === key
+      ? state
+      : { items: [], loading: Boolean(enabled), error: "" }),
+    load,
+    offset,
+    setOffset,
+  };
 }

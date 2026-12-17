@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const app = require("./app");
 const { getServerConfig, validateDeployment } = require("./config");
-const { verifySmtpConnection } = require("./utils/smtpService");
+const { verifyEmailConnection } = require("./services/email");
 
 async function checkIndexes() {
   for (const model of Object.values(mongoose.models)) {
@@ -16,19 +16,29 @@ async function startServer() {
   validateDeployment(config);
   await mongoose.connect(process.env.MONGO_URI, {
     serverSelectionTimeoutMS: 10000,
+    minPoolSize: 0,
+    maxPoolSize: 10,
+    maxIdleTimeMS: 60000,
+    waitQueueTimeoutMS: 5000,
     autoIndex: !config.isProduction,
   });
   if (config.isProduction) {
     await checkIndexes();
   }
-  app.locals.smtpReady = await verifySmtpConnection();
+  app.locals.smtpReady = await verifyEmailConnection();
   if (config.isProduction && !app.locals.smtpReady)
-    throw Error("SMTP unavailable");
+    throw Error("Email provider unavailable");
+  const recovery = require("./services/recovery");
+  if (app.locals.smtpReady)
+    recovery.retry().catch(() => console.error("Recovery retry unavailable"));
   const monitor = setInterval(async () => {
-    app.locals.smtpReady = await verifySmtpConnection();
+    app.locals.smtpReady = await verifyEmailConnection();
     try {
       if (app.locals.smtpReady)
-        await require("./utils/reportDelivery").retryReports();
+        await Promise.all([
+          recovery.retry(),
+          require("./utils/reportDelivery").retryReports(),
+        ]);
       const pending = await mongoose
         .model("BugReport")
         .countDocuments({ delivered: false, status: "Open" });

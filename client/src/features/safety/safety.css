@@ -1,0 +1,115 @@
+.workspace .safety-links,
+.policies,
+.safe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.workspace .safety-links button,
+.policies button {
+  width: auto;
+  padding: 5px 0;
+  margin: 0;
+  background: transparent;
+  color: #40594c;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 500;
+  box-shadow: none;
+}
+.workspace .safety-links button:hover,
+.policies button:hover {
+  color: #8f3525;
+  background: transparent;
+}
+.policies {
+  justify-content: center;
+  gap: 22px;
+}
+.safety-dialog {
+  box-sizing: border-box;
+  width: min(540px, 94vw);
+  max-height: 85dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  padding: clamp(18px, 4vw, 32px);
+  border-radius: 20px;
+  text-align: left;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+}
+.safety-dialog::backdrop {
+  background: #132e2499;
+}
+.safety-dialog h2,
+.safety-dialog h3 {
+  margin: 12px 0;
+  font-size: 1.2rem;
+}
+.safety-dialog label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.safety-dialog :is(select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #82988a;
+  border-radius: 9px;
+  font: inherit;
+  background: white;
+  color: inherit;
+}
+.safety-dialog .safe-actions button,
+.policies .policy-close {
+  padding: 10px 14px;
+  background: var(--ink);
+  color: white;
+  font: inherit;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.policies .policy-close {
+  float: right;
+  position: sticky;
+  top: 0;
+}
+.ride-safety {
+  margin: 12px 0;
+  line-height: 1.5;
+  max-width: 52ch;
+  font-size: 0.9rem;
+}
+.ride-safety a {
+  color: inherit;
+  text-decoration: underline;
+}
+.workspace summary {
+  cursor: pointer;
+}
+.account-panel.admin article {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.admin small {
+  display: block;
+  color: var(--muted);
+  margin: 8px 0;
+}
+.workspace .admin button {
+  padding: 9px 13px;
+  font-size: 0.9rem;
+}
+.workspace .block-list summary {
+  color: var(--ink);
+}

@@ -32,8 +32,24 @@ module.exports = async function quota(req, res, next) {
       .status(429)
       .json({ message: "Too many requests. Please try again later." });
   if (!(await allowed("ip:" + req.ip, 600))) return reject();
+  if (
+    req.method === "DELETE" &&
+    /^\/account\/?$/i.test(req.path) &&
+    !(await allowed("delete:" + req.ip, 10, 10))
+  )
+    return reject();
   if (req.method !== "POST") return next();
   const action = req.path.toLowerCase().replace(/\/+$/, "");
+  if (
+    action === "/safety/report" &&
+    !(await allowed("report:" + req.ip, 20, 10))
+  )
+    return reject();
+  if (
+    action === "/account/feedback" &&
+    !(await allowed("feedback:" + req.ip, 20, 10))
+  )
+    return reject();
   const email =
     typeof req.body.email === "string"
       ? req.body.email.trim().toLowerCase()

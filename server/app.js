@@ -9,7 +9,8 @@ const config = getServerConfig();
 const path = require("node:path");
 const mongoose = require("mongoose");
 app.disable("x-powered-by");
-if (process.env.TRUSTED_PROXY)
+if (process.env.RENDER === "true") app.set("trust proxy", 1);
+else if (process.env.TRUSTED_PROXY)
   app.set("trust proxy", process.env.TRUSTED_PROXY);
 app.use((req, res, next) => {
   res.set("X-Request-Id", require("node:crypto").randomUUID());
@@ -24,6 +25,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use("/api", require("./middleware/monitor"));
 app.use(
   cors({
     origin(origin, callback) {
@@ -44,11 +46,13 @@ app.use(
       return callback(null, true);
     },
     credentials: true,
+    exposedHeaders: ["X-Has-More", "Retry-After", "X-Request-Id"],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
 app.use(express.json({ limit: "24kb" }));
+app.get("/api/live", (_req, res) => res.json({ live: true }));
 app.get("/api", async (req, res) => {
   try {
     if (
@@ -83,6 +87,8 @@ const carpoolRoutes = require("./routes/carpoolRoutes");
 const supportRoutes = require("./routes/supportRoutes");
 
 app.use("/api/auth", authRoutes);
+app.use("/api/safety", require("./routes/safetyRoutes"));
+app.use("/api/account", require("./routes/accountRoutes"));
 app.use("/api/sessions", sessionRoutes);
 app.use("/api/reviews", reviewRoutes);
 // Rewards are paused on main; preserve the route for later reactivation.
@@ -93,33 +99,14 @@ app.use("/api/support", supportRoutes);
 app.use("/api", (req, res) =>
   res.status(404).json({ message: "Route not found." }),
 );
-const dist = path.resolve(__dirname, "../client/dist");
-app.use(express.static(dist, { index: false }));
-app.get(
-  ["/", "/verify-email", "/verify-email-result", "/reset-password"],
-  (req, res) => res.sendFile(path.join(dist, "index.html")),
-);
-app.use((error, req, res, next) => {
-  if (res.headersSent) return next(error);
-  const status =
-    error.name === "VersionError"
-      ? 409
-      : ["ValidationError", "CastError"].includes(error.name)
-        ? 400
-        : [400, 403, 404, 413, 415].includes(error.status)
-          ? error.status
-          : 503;
-  console.error("Request failed", res.get("X-Request-Id"), error.name, status);
-  res
-    .status(status)
-    .json({
-      message:
-        status === 503
-          ? "Service temporarily unavailable."
-          : status === 409
-            ? "Record changed. Refresh and retry."
-            : "Request rejected.",
-    });
-});
+if (process.env.API_ONLY !== "true") {
+  const dist = path.resolve(__dirname, "../client/dist");
+  app.use(express.static(dist, { index: false }));
+  app.get(
+    ["/", "/verify-email", "/verify-email-result", "/reset-password"],
+    (req, res) => res.sendFile(path.join(dist, "index.html")),
+  );
+}
+app.use(require("./middleware/errors"));
 
 module.exports = app;

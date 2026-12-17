@@ -46,4 +46,5 @@ const bugReportSchema = new mongoose.Schema(
 );
 
 bugReportSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 86400 });
+bugReportSchema.index({ delivered: 1, status: 1, retryAt: 1 });
 module.exports = mongoose.model("BugReport", bugReportSchema);

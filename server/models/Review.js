@@ -1,7 +1,14 @@
+const { defaultCampus } = require("../campuses");
 const mongoose = require("mongoose");
 
 const reviewSchema = new mongoose.Schema(
   {
+    university: {
+      type: String,
+      required: true,
+      immutable: true,
+      default: defaultCampus,
+    },
     session: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Session",
@@ -40,5 +47,5 @@ const reviewSchema = new mongoose.Schema(
 // A participant can review a session only once.
 reviewSchema.index({ session: 1, reviewer: 1 }, { unique: true });
 
-reviewSchema.index({ session: 1, createdAt: -1, _id: -1 });
+reviewSchema.index({ university: 1, session: 1, createdAt: -1, _id: -1 });
 module.exports = mongoose.model("Review", reviewSchema);

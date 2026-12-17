@@ -1,7 +1,14 @@
+const { defaultCampus } = require("../campuses");
 const mongoose = require("mongoose");
 
 const sessionSchema = new mongoose.Schema(
   {
+    university: {
+      type: String,
+      required: true,
+      immutable: true,
+      default: defaultCampus,
+    },
     cancelled: { type: Boolean, default: false },
     title: {
       type: String,
@@ -104,7 +111,9 @@ const sessionSchema = new mongoose.Schema(
   },
 );
 
-sessionSchema.index({ startTime: -1, _id: -1 });
-sessionSchema.index({ participants: 1, startTime: -1, _id: -1 });
-sessionSchema.index({ createdBy: 1, startTime: -1, _id: -1 });
+sessionSchema.index({ university: 1, startTime: -1, _id: -1 });
+sessionSchema.index({ university: 1, participants: 1, startTime: -1, _id: -1 });
+sessionSchema.index({ university: 1, createdBy: 1, startTime: -1, _id: -1 });
+sessionSchema.index({ university: 1, createdBy: 1, updatedAt: -1, _id: -1 });
+sessionSchema.index({ university: 1, participants: 1, updatedAt: -1, _id: -1 });
 module.exports = mongoose.model("Session", sessionSchema);

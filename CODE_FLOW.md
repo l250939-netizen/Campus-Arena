@@ -4,6 +4,42 @@ Start with one question. When Sara clicks **Join Session**, what makes the next 
 
 React handles the click. Express identifies Sara and checks the rules. MongoDB records her membership. React asks the API for fresh data and draws the new count. Another open browser sees the change when it refreshes its feed. There is no live socket broadcasting session changes.
 
+## Where to change a feature
+
+[App.jsx](client/src/App.jsx) owns login state, navigation and expiry. [Sessions](client/src/features/sessions/Sessions.jsx) and [Carpools](client/src/features/carpools/Carpools.jsx) stay mounted while a user switches tabs so drafts survive. Signing out clears that state. [Reviews](client/src/features/reviews/useReviews.js) manages review forms and pagination. Both feeds reuse [Pager](client/src/components/Pager.jsx) and [Notices](client/src/components/Notices.jsx).
+
+[The API client](client/src/services/api.js) chooses the configured origin, attaches credentials for signed-in requests, parses JSON and turns failures into errors. Auth uses the error status and verification details to offer a resend. [useFeed](client/src/useFeed.js) cancels stale requests when the page or filter changes.
+
+On the server, [routes](server/routes) connect URLs and middleware to [controllers](server/controllers). [Services](server/services) hold reusable rules such as carpool validation, session summaries and verification tokens. Unexpected failures go through [error middleware](server/middleware/errors.js). Password recovery and verification resend keep generic replies to protect account privacy.
+
+[Campus middleware](server/middleware/campus.js) takes the university from the authenticated database account. Use its scoped queries for sessions, reviews, rides and related user lookups. Never use a submitted campus as the scope. Registration accepts external email providers. FAST Islamabad remains the sole registration choice. Email uniqueness and support reports are global. Before enabling another campus, define membership checks and transfer rules, update the registration UI and [registry](server/campuses.js), and test access in both directions. A verified email alone does not establish enrollment.
+
+## Phase 2 user features
+
+- [Remembered login](client/src/features/account/useAccount.js) is opt-in. The browser stores only the account ID in local storage. The [server](server/services/remember.js) sends a seven-day HttpOnly cookie restricted to the auth path. On home-page reload or after 55 minutes, the app exchanges it for a fresh one-hour access token. Verification and password reset links bypass restoration. Logout and password reset revoke both credentials through the account version.
+- [Profile](client/src/features/account/Account.jsx) shows the verified address, university, editable name, private bio and host rating. The API accepts only name and bio edits. Deletion requires a password check. The UI also requires typing DELETE.
+- [My activity](server/controllers/account.js) lists joined sessions until they end. The history tabs include past and cancelled sessions and rides, with the member's role or booking status. Search matches literal text in session titles or carpool areas. Category, direction and vehicle filters run before pagination.
+- Notifications show the latest state of each relevant session and ride plus recent reviews, capped at 24 items. The app refreshes when the inbox opens and once per minute while visible. Marking updates read advances a timestamp for that account. This is a summary of current records. Deleted records disappear.
+- [Host reputation](server/services/reputation.js) averages reviews across the host's non-cancelled sessions within the campus. Session cards show the average and review count. Only participants with confirmed attendance can submit a review after the session ends. Comments remain private to session members. Reviews have no effect on rewards.
+
+## Phase 3 safety and administration
+
+The [safety controls](client/src/features/safety/Safety.jsx) send the activity ID and type to the [safety routes](server/routes/safetyRoutes.js). The [resolver](server/services/safety.js) checks visibility and relationships first. A driver can report a rider from the roster and an approved passenger can copy trip details to share privately. Other users can report visible listings without receiving the driver's account ID.
+
+Report first, then block. The block hides both parties' listings and reviews from each other. It removes direct host and guest relationships across sessions and rides, including previous participation. Members can still be in the same third-party activity. Profile lists blocks by activity label. Unblocking does not restore bookings. A user can only remove blocks they created.
+
+The [admin dashboard](client/src/features/safety/Admin.jsx) uses campus-scoped counts and paginated lists. The API verifies admin access on each request. It permits exact email or ID lookup, account suspension and reactivation. Suspension revokes current access and remembered sessions. The moderation queue supports closing, dismissing or removing reported content. Removal cancels and redacts activities or deletes reviews. Reports about individual passengers and participants go through account review.
+
+[Safety records](server/models/Safety.js) store block relationships, reports and an audit of safety actions and account deletion. Reports identify the reporter to campus admins. Audit records contain IDs, decisions, timestamps, outcomes and reasons. The API has no audit editing endpoint. These records are subject to database access and retention controls.
+
+## Phase 4 request and recovery flow
+
+[useFeed](client/src/useFeed.js) requests only active feeds. Changing filters resets the offset, and leaving a tab aborts its outstanding requests. The server reads up to 25 records, sends at most 24 and sets X-Has-More. This avoids a collection count and keeps the existing JSON array format. Offset pagination can still shift during concurrent edits.
+
+[The API client](client/src/services/api.js) shows a delayed waiting notice. It makes one additional attempt for GET requests after connection failures or HTTP 502, 503 and 504 responses. It bounds the wait and respects short Retry-After values. Writes have a timeout and are never replayed automatically. If a result is uncertain, refresh before repeating an action.
+
+[Password recovery](server/services/recovery.js) queues a timestamp on eligible accounts before the generic response. A worker claims a two-minute lease and attempts delivery immediately. Startup and the existing five-minute monitor retry eligible jobs for up to 15 minutes. Only the reset token hash is persisted after delivery. Each delivered link is valid for up to 30 minutes. If delivery is interrupted between provider acceptance and the database update, a retry can send another link. Request a fresh link if the backend slept through the retry window.
+
 ## Which copy are you looking at?
 
 The GitHub history cleanup preserved the existing files on both branches. The release changes are still in the local working directory. This guide follows that local implementation and calls out important differences.
@@ -54,7 +90,7 @@ sequenceDiagram
     UI-->>Sara: Joined, 3 / 3
 ~~~
 
-1. **Click.** Find `joinSession(sessionId)` in [App.jsx](client/src/App.jsx). The card passes its own MongoDB ID. The browser sends a POST request. The ID identifies the event. The bearer token identifies the account.
+1. **Click.** Find `joinSession(sessionId)` in [Sessions.jsx](client/src/features/sessions/Sessions.jsx). The card passes its own MongoDB ID. The browser sends a POST request. The ID identifies the event. The bearer token identifies the account.
 2. **Routing.** [app.js](server/app.js) mounts the session router at `/api/sessions`. Inside [sessionRoutes.js](server/routes/sessionRoutes.js), `router.post("/:id/join", ...)` matches the rest. Express puts the path value in `req.params.id`.
 3. **Identity.** [authMiddleware.js](server/middleware/authMiddleware.js) verifies the signed login token, loads the corresponding User, checks its token version and attaches that user to `req.user`. [requireVerifiedUser.js](server/middleware/requireVerifiedUser.js) checks email verification. Calling `next()` passes control onward. Sending an error response stops this request.
 4. **Rules.** The handler checks existence, ownership, audience, membership and end time. The server derives Sara's ID from `req.user`. A client cannot pick another participant by putting a different ID in the request body.
@@ -74,7 +110,7 @@ The stored document and the response have different shapes. In this simplified e
 | [useFeed.js](client/src/useFeed.js) | A reusable hook that fetches a page, tracks loading and errors, and aborts outdated requests when a filter or page changes. |
 | `async` and `await` | Let the handler wait for an HTTP or database result while the browser or server can continue other work. |
 
-The local client loads five main lists after login. Each has separate pagination and loading state.
+The client loads the session feeds and notifications after login. The three ride feeds load when Carpools opens. Each has separate pagination and loading state.
 
 | Variable | GET path | Question answered |
 |---|---|---|
@@ -84,16 +120,16 @@ The local client loads five main lists after login. Each has separate pagination
 | driving | /api/carpools/my | Which rides do I manage? |
 | riding | /api/carpools/bookings | What happened to my passenger requests? |
 
-[page.js](server/utils/page.js) limits each response to 24 records. Offset 24 skips the first page. The clock can update countdowns without querying MongoDB every second. Ride decisions refresh on focus and periodically while the page is visible. A refresh of the whole browser clears the in-memory login.
+[page.js](server/utils/page.js) limits each response to 24 records. Offset 24 skips the first page. The clock can update countdowns without querying MongoDB every second. Ride decisions refresh on focus and periodically while the Carpools tab is visible. A refresh of the whole browser clears the in-memory login.
 
 ## 4. How authentication works
 
-Read [Auth.jsx](client/src/components/Auth.jsx), [authRoutes.js](server/routes/authRoutes.js) and [User.js](server/models/User.js) together.
+Read [Auth.jsx](client/src/components/Auth.jsx), [auth controller](server/controllers/auth.js), [auth service](server/services/auth.js) and [User.js](server/models/User.js) together.
 
 | Action | Browser and server behavior |
 |---|---|
 | Register | The form sends name, email, password and profile choices. Express normalizes the email, validates it, hashes the password with bcrypt and saves an unverified User. External domains are accepted locally. |
-| Verify email | The server generates a random token, stores its SHA-256 hash and expiry, and emails a link using [smtpService.js](server/utils/smtpService.js). React reads the token from the link, clears the URL and waits for confirmation. POST /api/auth/verify-email atomically consumes the valid token. The link lasts 24 hours. |
+| Verify email | The server generates a random token, stores its SHA-256 hash and expiry, and emails a link using the [email adapter](server/services/email.js). React reads the token from the link, clears the URL and waits for confirmation. POST /api/auth/verify-email atomically consumes the valid token. The link lasts 24 hours. |
 | Log in | The server compares the supplied password with the stored bcrypt hash and checks verification. It signs a one-hour JWT containing the user ID and token version. React retains it in memory. |
 | Use a private feature | The request helper sends the JWT in the Authorization header. Authentication checks who you are. Each route then decides what that user may read or change. |
 | Log out | POST /api/auth/logout increments the account token version. Existing tokens from all devices become invalid. React clears the account and its screen state. |
@@ -119,9 +155,9 @@ Mongoose models describe database records and enforce field types and constraint
 
 **Sessions and attendance.** A host submits `createSession()` to POST /api/sessions. Express assigns the creator and starts with empty participant and attendance lists. Hosts may edit or cancel future sessions. Cancellation archives the record. After the end time, the host uses `markAttendance()` to send a participant ID and a present or absent decision. The API checks that the caller hosts the event and the participant actually joined.
 
-**Reviews.** [reviewRoutes.js](server/routes/reviewRoutes.js) checks the session and membership. The browser can ask for the current user's review at GET /api/reviews/session/:sessionId/mine. Posting a rating requires a completed session, a participant other than the host, and confirmed attendance. Session members can load the review list without reviewer names. The database enforces one review per participant per session.
+**Reviews.** [The review controller](server/controllers/review.js) checks the session and membership. The browser can ask for the current user's review at GET /api/reviews/session/:sessionId/mine. Posting a rating requires a completed session, a participant other than the host, and confirmed attendance. Session members can load the review list without reviewer names. The database enforces one review per participant per session.
 
-**Carpools.** [carpoolRoutes.js](server/routes/carpoolRoutes.js) creates an offer with a departure instant calculated in Islamabad time. The browsing response contains the general area. A passenger sends POST /api/carpools/:id/request. The driver sees a pending request and approves or rejects it using PATCH /api/carpools/:id/requests/:requestId. Approval checks capacity and eligibility. Approved riders can see the private route. A rider can withdraw using DELETE /api/carpools/:id/request. A driver can cancel the entire ride using DELETE /api/carpools/:id. The extra word `request` changes which record is affected.
+**Carpools.** [The carpool controller](server/controllers/carpool.js) creates an offer with a departure instant calculated in Islamabad time. The browsing response contains the general area. A passenger sends POST /api/carpools/:id/request. The driver sees a pending request and approves or rejects it using PATCH /api/carpools/:id/requests/:requestId. Approval checks capacity and eligibility. Approved riders can see the private route. A rider can withdraw using DELETE /api/carpools/:id/request. A driver can cancel the entire ride using DELETE /api/carpools/:id. The extra word `request` changes which record is affected.
 
 **Support.** [Support.jsx](client/src/components/Support.jsx) submits POST /api/support/bug-report to [supportRoutes.js](server/routes/supportRoutes.js). The server saves the report before attempting email. [reportDelivery.js](server/utils/reportDelivery.js) tracks attempts and temporarily reserves a report while sending so multiple workers do not retry it at the same time. A saved report can still be awaiting email delivery.
 

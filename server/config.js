@@ -51,6 +51,7 @@ function validateDeployment(config) {
     throw Error("Set NODE_ENV explicitly to production or development");
   if (!process.env.JWT_SECRET || !process.env.MONGO_URI)
     throw Error("Missing database or signing configuration");
+  require("./services/access").validate();
   if (!config.isProduction) return;
   if (
     process.env.JWT_SECRET.length < 32 ||
@@ -59,9 +60,7 @@ function validateDeployment(config) {
     throw Error("Set a random JWT_SECRET of at least 32 characters");
   for (const key of [
     "APP_URL",
-    "SMTP_HOST",
-    "SMTP_USER",
-    "SMTP_PASS",
+    ...require("./services/email").requiredSettings,
     "SUPPORT_EMAIL",
   ]) {
     if (
