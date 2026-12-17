@@ -1,5 +1,6 @@
 
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/space-grotesk";
 
 :root {
   --ink: #1c2920;
@@ -10,7 +11,7 @@
   --card: #ffffff;
   --cream: #f5f0df;
 
-  font-family: "DM Sans", sans-serif;
+  font-family: "DM Sans Variable", sans-serif;
   color: var(--ink);
   background: var(--paper);
   font-synthesis: none;
@@ -31,17 +32,14 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, rgba(216, 255, 62, 0.22), transparent 26%),
-    radial-gradient(circle at bottom right, rgba(124, 154, 22, 0.08), transparent 28%),
-    var(--paper);
+  background: var(--paper);
 }
 
 h1,
 h2,
 h3,
 .brand {
-  font-family: "Space Grotesk", sans-serif;
+  font-family: "Space Grotesk Variable", sans-serif;
 }
 
 button,

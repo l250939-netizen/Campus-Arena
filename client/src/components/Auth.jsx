@@ -81,6 +81,11 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
 
   async function recover(event) {
     event.preventDefault();
+    if (!resetToken && !form.email.trim()) {
+      setError("Enter your email above to receive a reset link.");
+      document.querySelector(".auth-form [name=email]")?.focus();
+      return;
+    }
     setSubmitting(true);
     setError("");
     setMessage("");
@@ -262,52 +267,22 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
 
   if (user) {
     return (
-      <section className="auth-panel">
-        <p className="auth-eyebrow">YOUR ACCOUNT</p>
-        <h2>Welcome, {user.fullName}!</h2>
-        <p>{user.email}</p>
-
-        <p className="verification-note">
-          Email verification:{" "}
-          {user.emailVerified ? "Verified" : "Not verified yet"}
-        </p>
-
-        {!user.emailVerified && (
-          <button
-            type="button"
-            className="secondary-action"
-            onClick={handleResendVerification}
-            disabled={submitting}
-          >
-            {submitting ? "Sending..." : "Send verification email"}
-          </button>
-        )}
-
-        {message && <p className="success-message">{message}</p>}
-        {error && <p className="error-message">{error}</p>}
-        {pendingVerificationEmail && (
-          <button
-            type="button"
-            className="secondary-action"
-            onClick={handleResendVerification}
-            disabled={submitting}
-          >
-            {submitting ? "Sending..." : "Resend verification email"}
-          </button>
-        )}
-        {renderLocalVerification()}
-
-        <button type="button" className="auth-submit" onClick={onLogout}>
+      <div className="identity">
+        <div>
+          <h1>Welcome, {user.fullName}!</h1>
+          <p>
+            {user.email} · {user.emailVerified ? "Verified" : "Pending"}
+          </p>
+        </div>
+        <button type="button" onClick={onLogout}>
           Log out on all devices
         </button>
-      </section>
+      </div>
     );
   }
 
   return (
     <section className="auth-panel" id="account">
-      <p className="auth-eyebrow">JOIN THE ARENA</p>
-
       <h2>
         {resetToken
           ? "Choose a new password"
@@ -316,23 +291,27 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
             : "Welcome back"}
       </h2>
 
-      <div className="auth-tabs">
-        <button
-          type="button"
-          className={mode === "login" ? "active" : ""}
-          onClick={() => switchMode("login")}
-        >
-          Log in
-        </button>
+      {!resetToken && (
+        <div className="auth-tabs">
+          <button
+            type="button"
+            className={mode === "login" ? "active" : ""}
+            aria-pressed={mode === "login"}
+            onClick={() => switchMode("login")}
+          >
+            Log in
+          </button>
 
-        <button
-          type="button"
-          className={mode === "register" ? "active" : ""}
-          onClick={() => switchMode("register")}
-        >
-          Register
-        </button>
-      </div>
+          <button
+            type="button"
+            className={mode === "register" ? "active" : ""}
+            aria-pressed={mode === "register"}
+            onClick={() => switchMode("register")}
+          >
+            Register
+          </button>
+        </div>
+      )}
 
       {confirmToken && (
         <button
@@ -442,17 +421,25 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
       )}
       {!resetToken && mode === "login" && (
         <button
-          className="secondary-action"
+          className="reset-link"
           type="button"
-          disabled={submitting || !form.email.trim()}
+          disabled={submitting}
           onClick={recover}
         >
-          Email me a password reset link
+          Email me a reset link
         </button>
       )}
 
-      {message && <p className="success-message">{message}</p>}
-      {error && <p className="error-message">{error}</p>}
+      {message && (
+        <p role="status" className="success-message">
+          {message}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="error-message">
+          {error}
+        </p>
+      )}
       {pendingVerificationEmail && (
         <button
           type="button"
@@ -466,8 +453,9 @@ function Auth({ user, onLogin, onLogout, onEmailVerified }) {
       {renderLocalVerification()}
 
       <p className="auth-footnote">
-        All email providers are welcome. Verification confirms email ownership
-        only. Campus affiliation and gender are self-reported.
+        Any email address works here.
+        {mode === "register" &&
+          " Verification confirms email ownership only. Campus affiliation and gender are self-reported."}
       </p>
     </section>
   );

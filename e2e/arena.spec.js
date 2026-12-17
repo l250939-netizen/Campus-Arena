@@ -47,6 +47,25 @@ test("private sessions, external emails and shared browser logout", async ({
     await form.locator("button[type=submit]").click();
     await expect(page.getByText(/Welcome, /)).toBeVisible();
   }
+  async function inspectScreen(name) {
+    await page.evaluate(() => document.fonts.ready);
+    if (process.env.ARENA_SCREENSHOTS)
+      await page.screenshot({
+        path: "test-results/" + name + ".png",
+        fullPage: true,
+      });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await page.goto(origin);
+  await inspectScreen("login");
+  await page.getByRole("button", { name: "Register", exact: true }).click();
+  await expect(page.getByLabel("Full name")).toBeVisible();
+  await inspectScreen("register");
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
   const a = await account("Host");
   const b = await account("Rider");
   const response = await request.post(origin + "/api/auth/login", {
@@ -67,6 +86,7 @@ test("private sessions, external emails and shared browser logout", async ({
   expect(created.status()).toBe(201);
   await login(a);
   await expect(page.getByText("Campus doubles")).toHaveCount(2);
+  await inspectScreen("dashboard");
   await expect(page.getByRole("button", { name: /Join Session/ })).toHaveCount(
     0,
   );
@@ -75,9 +95,20 @@ test("private sessions, external emails and shared browser logout", async ({
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: /Log out/ }).click();
   await page.setViewportSize({ width: 390, height: 844 });
+  await inspectScreen("mobile");
   await login(b);
+  const nav = page.getByRole("navigation", { name: "Campus activities" });
+  await nav.getByText("Carpools").click();
+  await page.getByRole("button", { name: /Offer a ride/ }).click();
+  await expect(page.locator(".carpool-form")).toBeVisible();
+  await inspectScreen("rides");
+  await nav.getByText(/Create session/).click();
+  await expect(page.locator(".session-form")).toBeVisible();
+  await inspectScreen("create");
+  await nav.getByText("Sessions", { exact: true }).click();
   await expect(page.getByText("Campus doubles")).toHaveCount(1);
   await expect(page.getByText(/Private court/)).toHaveCount(0);
+  await inspectScreen("browse");
   await page.getByRole("button", { name: /Join Session/ }).click();
   await expect(page.getByRole("button", { name: /Joined/ })).toBeDisabled();
   await expect(page.getByText(/Private court/)).toBeVisible();

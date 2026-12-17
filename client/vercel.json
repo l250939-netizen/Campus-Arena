@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/verify-email", "destination": "/index.html" },
+    { "source": "/verify-email-result", "destination": "/index.html" },
+    { "source": "/reset-password", "destination": "/index.html" }
+  ]
+}

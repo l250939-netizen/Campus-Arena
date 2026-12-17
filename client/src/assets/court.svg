@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <pattern id="mesh" width="9" height="8" patternUnits="userSpaceOnUse" patternTransform="skewY(-7)">
+      <path d="M0 8V0H9" stroke="#152f26" stroke-width="2"/>
+    </pattern>
+    <pattern id="glass" width="17" height="13" patternUnits="userSpaceOnUse">
+      <path d="M0 0h13v10H0z" fill="#214b39"/>
+    </pattern>
+    <g id="tree">
+      <path d="M0 0Q-24-4 0-74Q22-6 0 0" fill="#18402f"/>
+      <path d="M0 10V-46" stroke="#0d3729" stroke-width="3"/>
+    </g>
+    <clipPath id="ball"><circle cx="467" cy="192" r="67"/></clipPath>
+  </defs>
+  <circle cx="526" cy="90" r="66" fill="#fffde8"/>
+  <path d="M0 115L69 73l18 7 33-25 22 11 15-1 39 31 66-18 28 10 80-52 26 14 33-15 66 36 41-15 104 23v133H0" fill="#abda64"/>
+  <path d="M0 119L69 90l34 3 68-18 98 48 69-38 24 4 67-32 57 21 30 2 70-44 54 21v134H0" fill="#77ad55"/>
+  <path d="M0 155l64-31 93-12 61 48 138-44 70 17 123-45 91 16v91H0" fill="#548c45"/>
+  <path fill="#f9f6c8" d="M55 173v-43h112v-23h151v22h74v46z"/>
+  <path fill="url(#glass)" d="M63 169v-34h104v-21h149v21h66v34z"/>
+  <path fill="#1a4632" d="M45 126h124v6H45zm108-23h179v6H153zm154 22h94v6h-94z"/>
+  <path fill="#fffce4" d="M192 174v-60h98v60z"/>
+  <path fill="#194030" d="M205 175v-41h70v41zm-18-62h109v6H187z"/>
+  <path d="M219 134v40m14-40v40m14-40v40m14-40v40" stroke="#e2ed94" stroke-width="5"/>
+  <path d="M0 167H640V360H0z" fill="#185642"/>
+  <g>
+    <use href="#tree" x="4" y="166"/><use href="#tree" x="28" y="173"/><use href="#tree" x="51" y="168"/>
+    <use href="#tree" x="141" y="165"/><use href="#tree" x="162" y="173"/><use href="#tree" x="322" y="171"/>
+    <use href="#tree" x="347" y="175"/><use href="#tree" x="385" y="164"/><use href="#tree" x="404" y="174"/>
+    <use href="#tree" x="563" y="160"/><use href="#tree" x="589" y="168"/><use href="#tree" x="623" y="158"/>
+  </g>
+  <path d="M0 180L640 171V360H0Z" fill="#339165"/>
+  <path d="M0 243L640 193V360H0Z" fill="#4aa978"/>
+  <path d="M640 340L70 360H0v-42l640-90" fill="#258359"/>
+  <path d="M-40 347L140 192l330-8 220 108M20 298l635-78M278 188l-78 172M24 360l143-169" stroke="#fffde4" stroke-width="5"/>
+  <path d="M-20 192l370-24v104L-20 337Z" fill="url(#mesh)"/>
+  <path d="M-20 192l370-24" stroke="#f8ffe5" stroke-width="10"/>
+  <path d="M350 165v109" stroke="#123429" stroke-width="13" stroke-linecap="round"/>
+  <path d="M350 275l-182 80h-27l204-86zm-357 67l350-76 13 9-365 84z" fill="#143928" opacity=".58"/>
+  <ellipse cx="448" cy="302" rx="88" ry="14" transform="rotate(-8 448 302)" fill="#144830"/>
+  <path d="M468 202Q520 77 674 32" stroke="#fffde6" stroke-width="3" stroke-dasharray="9 8"/>
+  <g clip-path="url(#ball)">
+    <circle cx="467" cy="192" r="67" fill="#e0ff38"/>
+    <path d="M400 188Q461 268 531 169l17 88-117 32z" fill="#acd329"/>
+    <path d="M414 117c-10 68 88 43 60 105-11 20-51 18-61 54M525 110c-52 51-19 85 24 89" stroke="#fffef1" stroke-width="8"/>
+  </g>
+  <circle cx="467" cy="192" r="67" stroke="#163c27" stroke-width="3"/>
+  <path d="M367 93l12-8 13 1m-65-13 10-6 10 1M86 38l11-4 8 3" stroke="#163c27" stroke-width="3" stroke-linecap="round"/>
+</svg>
